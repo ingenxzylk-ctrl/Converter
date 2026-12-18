@@ -290,6 +290,24 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
     return metadata
 
 
+def _extract_value_token(raw_str: str, test_name: str = "") -> Optional[str]:
+    """Extract numeric test value while preserving leading inequality operators (<, <=, >, >=)."""
+    if not raw_str:
+        return None
+    cleaned = re.sub(r'\bX\s*10\^?[36]\b', '', raw_str, flags=re.I)
+    cleaned = re.sub(r'\b10\^[36]\b|\b10[³⁶]\b', '', cleaned, flags=re.I)
+    if re.search(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)\s*$', cleaned):
+        return None
+    num_m = re.search(r'([<>]=?\s*)?([0-9]+(?:\.[0-9]+)?)', cleaned)
+    if not num_m:
+        return None
+    op = re.sub(r'\s+', '', num_m.group(1) or '')
+    digits = num_m.group(2)
+    if digits.isdigit() and 1900 <= int(digits) <= 2099 and test_name not in ["PLATELET COUNT", "TOTAL LEUCOCYTE COUNT (WBC)"]:
+        return None
+    return f"{op} {digits}" if op else digits
+
+
 def _pick_age_or_range(section_text: str, age: Optional[int] = None) -> str:
     """Pick an age-matched range or the primary numeric range from a gender-specific reference block."""
     if not section_text:
@@ -539,27 +557,11 @@ def extract_vector_table_records(
             if "NON REACTIVE" in value_raw.upper() or "NEGATIVE" in value_raw.upper():
                 val = "NON REACTIVE"
             else:
-                val_clean = re.sub(r'\bX\s*10\^?[36]\b', '', value_raw, flags=re.I)
-                val_clean = re.sub(r'\b10\^[36]\b|\b10[³⁶]\b', '', val_clean, flags=re.I)
-                if re.search(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)\s*$', val_clean):
-                    val_clean = ""
-                num_m = re.search(r'([0-9]+(?:\.[0-9]+)?)', val_clean)
-                if num_m:
-                    cand = num_m.group(1)
-                    if cand.isdigit() and 1900 <= int(cand) <= 2099 and test_match["name"] not in ["PLATELET COUNT", "TOTAL LEUCOCYTE COUNT (WBC)"]:
-                        cand = None
-                    val = cand
-
+                val = _extract_value_token(value_raw, test_match["name"])
                 if val is None and i + 1 < len(sorted_y):
                     next_col3 = [w["text"] for w in lines[sorted_y[i+1]] if val_x - 15 <= w["x0"] < units_x - 15]
                     if next_col3:
-                        next_clean = re.sub(r'\bX\s*10\^?[36]\b', '', " ".join(next_col3), flags=re.I)
-                        next_clean = re.sub(r'\b10\^[36]\b|\b10[³⁶]\b', '', next_clean, flags=re.I)
-                        next_num = re.search(r'([0-9]+(?:\.[0-9]+)?)', next_clean)
-                        if next_num:
-                            cand = next_num.group(1)
-                            if not (cand.isdigit() and 1900 <= int(cand) <= 2099):
-                                val = cand
+                        val = _extract_value_token(" ".join(next_col3), test_match["name"])
 
             if val is not None:
                 clean_u = units_raw.strip() if units_raw and units_raw.strip().upper() not in ["UNITS", "UNIT", "-", ""] else test_match.get("unit", "")
@@ -723,20 +725,21 @@ def extract_ocr_clustered_table_records(ocr_output: Any) -> Tuple[Dict[str, Any]
                         val = "NON REACTIVE"
                     else:
                         for b in row:
-                            num_m = re.search(r'^[<>]?\s*([0-9]+(?:\.[0-9]+)?)$', b["text"].strip())
+                            num_m = re.search(r'^([<>]=?\s*)?([0-9]+(?:\.[0-9]+)?)$', b["text"].strip())
                             if num_m:
-                                if num_m.group(1) not in ["2", "3", "4", "12", "6"]:
-                                    val = num_m.group(1)
+                                op = re.sub(r'\s+', '', num_m.group(1) or '')
+                                digits = num_m.group(2)
+                                formatted = f"{op} {digits}" if op else digits
+                                if digits not in ["2", "3", "4", "12", "6"] or op:
+                                    val = formatted
                                     break
                                 elif not re.search(r'\b(?:T3|T4|B12|B-12)\b', b["text"], re.I):
-                                    val = num_m.group(1)
+                                    val = formatted
                                     break
                         if not val:
                             after_alias = clean_row[m.end():]
                             after_clean = re.sub(r'\(?\b(?:T3|T4|B12|B-12|6\s*PART|EDTA|CMIA|ECLIA)\b\)?', '', after_alias, flags=re.IGNORECASE)
-                            nums = re.findall(r'([0-9]+(?:\.[0-9]+)?)', after_clean)
-                            if nums:
-                                val = nums[0]
+                            val = _extract_value_token(after_clean, entry["name"])
 
                     if val is not None:
                         found_tests[entry["name"]] = {
@@ -1062,9 +1065,10 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
             val_m = re.search(r'([0-9]+(?:\.[0-9]+)?)', str(val) or '0')
             v_num = float(val_m.group(1)) if val_m else 0.0
             is_elisa_od = ("OD" in str(clean_unit).upper()) or ("E.L.I.S.A" in method_str.upper()) or ("ELISA" in method_str.upper()) or ("0.9" in str(ref_range))
-            if not is_elisa_od and ("AU" in str(clean_unit).upper() or v_num > 5.0 or "< 20" in str(ref_range)):
+            if not is_elisa_od and ("AU" in str(clean_unit).upper() or v_num > 5.0 or "20" in str(ref_range)):
                 clean_unit = "AU/mL"
-                ref_range = "< 20"
+                if "20" not in str(ref_range):
+                    ref_range = "< 20"
                 min_val = None
                 max_val = 20.0
                 flag = "NORMAL" if v_num <= 20.0 else "HIGH"

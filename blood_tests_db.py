@@ -887,10 +887,12 @@ def determine_flag_gender(value_str: Any, min_val: Optional[float] = None, max_v
             if m_gt and min_val is None:
                 min_val = float(m_gt.group(1))
 
-    if max_val is not None and val > max_val:
-        return "HIGH"
-    if min_val is not None and val < min_val:
-        return "LOW"
+    if max_val is not None:
+        if val > max_val or (val_clean.startswith(">") and not val_clean.startswith(">=") and val >= max_val):
+            return "HIGH"
+    if min_val is not None:
+        if val < min_val or (val_clean.startswith("<") and not val_clean.startswith("<=") and val <= min_val):
+            return "LOW"
 
     return "NORMAL"
 
@@ -914,9 +916,10 @@ def ensure_test_flag(test: Dict[str, Any], gender: str = "FEMALE") -> Dict[str, 
             method_str = str(test.get("method", "")).upper()
             ref_str = str(test.get("ref_range", ""))
             is_elisa_od = ("OD" in unit_str) or ("E.L.I.S.A" in method_str) or ("ELISA" in method_str) or ("0.9" in ref_str)
-            if not is_elisa_od and ("AU" in unit_str or v_num > 5.0 or "< 20" in ref_str):
+            if not is_elisa_od and ("AU" in unit_str or v_num > 5.0 or "20" in ref_str):
                 test["unit"] = "AU/mL"
-                test["ref_range"] = "< 20"
+                if "20" not in ref_str:
+                    test["ref_range"] = "< 20"
                 test["max_val"] = 20.0
                 test["min_val"] = None
                 test["flag"] = "NORMAL" if v_num <= 20.0 else "HIGH"
