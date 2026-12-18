@@ -911,7 +911,10 @@ def ensure_test_flag(test: Dict[str, Any], gender: str = "FEMALE") -> Dict[str, 
         if val_m:
             v_num = float(val_m.group(1))
             unit_str = str(test.get("unit", "")).upper()
-            if "AU" in unit_str or v_num > 1.2 or "< 20" in str(test.get("ref_range", "")):
+            method_str = str(test.get("method", "")).upper()
+            ref_str = str(test.get("ref_range", ""))
+            is_elisa_od = ("OD" in unit_str) or ("E.L.I.S.A" in method_str) or ("ELISA" in method_str) or ("0.9" in ref_str)
+            if not is_elisa_od and ("AU" in unit_str or v_num > 5.0 or "< 20" in ref_str):
                 test["unit"] = "AU/mL"
                 test["ref_range"] = "< 20"
                 test["max_val"] = 20.0

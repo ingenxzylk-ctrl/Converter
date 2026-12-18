@@ -168,12 +168,14 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
 
     # 4. Referred By / Doctor
     doctor_patterns = [
-        r'(?:Ref(?:\.|erred)?\s*(?:By|Doctor)|Consultant|Doctor)\s*[:\-]?\s*([A-Za-z0-9\.\,\s]{3,45}?)(?:\s+Date|\s+Sample|\s+Coll|\n|$)'
+        r'(?:Ref(?:\.|erred)?\s*(?:By|Doctor)|Consultant|Doctor)\s*[:\-]?\s*([A-Za-z0-9\.\,\s]{2,45}?)(?:\s+Date|\s+Sample|\s+Coll|\n|$)'
     ]
     for pattern in doctor_patterns:
         match = re.search(pattern, text, re.IGNORECASE)
         if match:
-            metadata["referred_by"] = re.sub(r'\s+', ' ', match.group(1)).strip(' :,-')
+            ref_val = re.sub(r'\s+', ' ', match.group(1)).strip(' :,-')
+            ref_val = re.sub(r'\bSELF(?:\s+(?:ADVANCED|SCREENING|COMPLETE|PROFILE))+\b', 'SELF', ref_val, flags=re.IGNORECASE)
+            metadata["referred_by"] = ref_val
             break
 
     # 5. Address & Pincode
@@ -214,13 +216,13 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
         metadata["phone"] = "+91 " + phone_match.group(1)[-10:]
 
     # 7. Dates
-    coll_match = re.search(r'(?:Collected\s*on|Collection\s*Date|Sample\s*Date|SCT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4}(?:\s+[0-9]{1,2}:[0-9]{2})?)', text, re.IGNORECASE)
+    coll_match = re.search(r'(?:Sample\s*Collected\s*(?:on\s*)?(?:\(SCT\))?|Collected\s*on|Collection\s*Date|Sample\s*Date|SCT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})', text, re.IGNORECASE)
     if not coll_match:
         coll_match = re.search(r'(?:Collected|Collection\s*Date)\s*[:\-]?\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})', text, re.IGNORECASE)
     if coll_match:
         metadata["collection_date"] = coll_match.group(1).strip()
 
-    rep_match = re.search(r'(?:Reported\s*on|Report\s*Released|Report\s*Date|RRT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4}(?:\s+[0-9]{1,2}:[0-9]{2})?)', text, re.IGNORECASE)
+    rep_match = re.search(r'(?:Report\s*Released\s*(?:on\s*)?(?:\(RRT\))?|Reported\s*on|Report\s*Date|RRT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})', text, re.IGNORECASE)
     if not rep_match:
         rep_match = re.search(r'(?:Reported|Report\s*Date)\s*[:\-]?\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})', text, re.IGNORECASE)
     if rep_match:
@@ -288,13 +290,123 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
     return metadata
 
 
-def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]:
+def _pick_age_or_range(section_text: str, age: Optional[int] = None) -> str:
+    """Pick an age-matched range or the primary numeric range from a gender-specific reference block."""
+    if not section_text:
+        return ""
+    age_brackets = re.findall(
+        r'\(?\s*(\d+)\s*-\s*(\d+)\s*(?:yrs?|years?)\s*\)?\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+        section_text, re.I
+    )
+    if age_brackets:
+        target_age = age if age is not None else 30
+        for lo_s, hi_s, rng in age_brackets:
+            if int(lo_s) <= target_age <= int(hi_s):
+                return rng.strip()
+        return age_brackets[-1][2].strip()
+
+    m_nonpreg = re.search(
+        r'Non[\-\s]*Pregnant\s*[:\-]+\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+        section_text, re.I
+    )
+    if m_nonpreg:
+        return m_nonpreg.group(1).strip()
+
+    m_rng = re.search(
+        r'([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?|<[=\s]*[0-9]+(?:\.[0-9]+)?|>[=\s]*[0-9]+(?:\.[0-9]+)?)',
+        section_text
+    )
+    return m_rng.group(1).strip() if m_rng else ""
+
+
+def _extract_ref_from_block(block_lines: List[str], gender: str = "FEMALE", age: Optional[int] = None) -> str:
+    """
+    Parse a multi-line Biological Reference Interval block belonging strictly to a single test.
+    Handles gender/age brackets, Cortisol AM/PM ranges, ANA ELISA cutoffs, Vitamin D sufficiency, and standard intervals.
+    """
+    if not block_lines:
+        return ""
+
+    cleaned_lines = []
+    for ln in block_lines:
+        s = re.sub(r'Bio\.?\s*Ref\.?\s*Interval\.?\s*[:\-]*', '', ln, flags=re.I).strip()
+        if s:
+            cleaned_lines.append(s)
+    if not cleaned_lines:
+        return ""
+
+    block_text = " ".join(cleaned_lines)
+    block_text = re.sub(r'[–—]', '-', block_text)
+    is_male = ("M" in str(gender).upper() and "F" not in str(gender).upper())
+
+    # 1. Time-of-day Cortisol AM/PM intervals
+    am_m = re.search(
+        r'(?:0?6\.00|6\.00\s*am)[^:]*[:\-]\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+        block_text, re.I
+    )
+    pm_m = re.search(
+        r'(?:0?4\.00|4\.00\s*pm)[^:]*[:\-]\s*([<>]?[=\s]*[0-9]+(?:\.[0-9]+)?(?:\s*-\s*[0-9]+(?:\.[0-9]+)?)?)',
+        block_text, re.I
+    )
+    if am_m and pm_m:
+        return f"6.00am to 10am: {am_m.group(1).strip()} | 4.00pm to 8pm: {pm_m.group(1).strip()}"
+
+    # 2. Vitamin D sufficiency/toxicity bands (use \b so 'Insufficiency' does not match 'Sufficiency')
+    if re.search(r'\bSUFFICIENCY\b', block_text, re.I):
+        suf_rng = re.search(r'\bSufficiency\b\s*[:\-]\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)', block_text, re.I)
+        if suf_rng:
+            return suf_rng.group(1).strip()
+        suf_m = re.search(r'\bSufficiency\b\s*[:\-]\s*>=\s*([0-9]+(?:\.[0-9]+)?)', block_text, re.I)
+        tox_m = re.search(r'\bToxicity\b\s*[:\-]\s*>\s*([0-9]+(?:\.[0-9]+)?)', block_text, re.I)
+        if suf_m and tox_m:
+            return f"{suf_m.group(1)} - {tox_m.group(1)}"
+
+    # 3. Qualitative cutoffs (e.g. ANA ELISA Negative: <0.90)
+    if "NEGATIVE" in block_text.upper() and ("EQUIVOCAL" in block_text.upper() or "POSITIVE" in block_text.upper()):
+        neg_m = re.search(r'Negative\s*[:\-]\s*(<[=\s]*[0-9]+(?:\.[0-9]+)?)', block_text, re.I)
+        if neg_m:
+            return re.sub(r'\s+', ' ', neg_m.group(1)).strip()
+
+    # 4. Gender-specific sections (Male/Men/Males vs Female/Women/Females)
+    m_male_hdr = re.search(r'\b(?:Males?|Men)\b', block_text, re.I)
+    m_fem_hdr = re.search(r'\b(?:Females?|Women)\b', block_text, re.I)
+    if m_male_hdr and m_fem_hdr:
+        m_pos = m_male_hdr.start()
+        f_pos = m_fem_hdr.start()
+        if m_pos < f_pos:
+            male_sec = block_text[m_pos:f_pos]
+            fem_sec = block_text[f_pos:]
+        else:
+            fem_sec = block_text[f_pos:m_pos]
+            male_sec = block_text[m_pos:]
+        chosen_sec = male_sec if is_male else fem_sec
+        picked = _pick_age_or_range(chosen_sec, age)
+        if picked:
+            return picked
+    elif m_fem_hdr and not is_male:
+        picked = _pick_age_or_range(block_text[m_fem_hdr.start():], age)
+        if picked:
+            return picked
+    elif m_male_hdr and is_male:
+        picked = _pick_age_or_range(block_text[m_male_hdr.start():], age)
+        if picked:
+            return picked
+
+    # 5. General numeric range or threshold (<, >)
+    return _pick_age_or_range(block_text, age)
+
+
+def extract_vector_table_records(
+    plumber_page: Any,
+    gender: str = "FEMALE",
+    age: Optional[int] = None
+) -> Dict[str, Dict[str, Any]]:
     """
     Bulletproof Vector Extraction with Dynamic Column Boundary Detection:
-    - Scans page words to detect headers: TECHNOLOGY, VALUE, UNITS, BIO. REF. INTERVAL
+    - Skips Health Trends / Availability Summary pages
+    - Ignores table header rows and narrative/method footer rows
     - Dynamically partitions horizontal coordinates according to detected table layout
-    - Handles both 5-column detail pages and 4-column summary tables
-    - Vertical line clustering with midpoint tolerance (4px)
+    - Stops reference-interval lookahead strictly before the next test or footer block
     """
     found_tests: Dict[str, Dict[str, Any]] = {}
     try:
@@ -303,6 +415,10 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
         return found_tests
 
     if not words:
+        return found_tests
+
+    page_words_upper = " ".join(w["text"] for w in words).upper()
+    if "TRENDS UNLOCK AFTER YOUR NEXT TEST" in page_words_upper or "HEALTH TRENDS" in page_words_upper or "REPORT AVAILABILITY SUMMARY" in page_words_upper:
         return found_tests
 
     # 1. Detect dynamic column coordinates from table header
@@ -322,12 +438,15 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
         elif txt in ["REF.", "BIO.", "INTERVAL.", "REFERENCE"] and ref_x is None and w["x0"] > 400:
             ref_x = w["x0"]
 
+    is_summary_page = (tech_x is None) or ("TESTS OUTSIDE REFERENCE RANGE" in page_words_upper)
+
     if not val_x:
         val_x = 330.0
     if not units_x:
         units_x = 420.0
-    if not ref_x:
-        ref_x = 470.0
+    if not ref_x or ref_x <= units_x:
+        # Table has no 5th Bio. Ref. Interval header column (e.g. 4-column TEST/TECH/VALUE/UNITS layout)
+        ref_x = 9999.0 if tech_x else 470.0
 
     # 2. Group words into vertical lines
     lines: Dict[float, List[Dict[str, Any]]] = {}
@@ -345,9 +464,34 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
 
     sorted_y = sorted(lines.keys())
 
+    NON_TEST_PREFIX_RE = re.compile(
+        r'^(?:TEST\s*NAME|TEST\s*DETAILS|BIO\.?\s*REF|METHOD\s*[:\-]|METHODOLOGY|TECHNOLOGY|'
+        r'CLINICAL\s+SIGNIFICANCE|SPECIFICATIONS|KIT\s+VALIDATION|PLEASE\s+CORRELATE|'
+        r'COMMENTS\s*[:\-]|DISCLAIMER|NOTE\s*[:\-]|[*•]\s*NOTE|REFERENCE\s*[:\-]|'
+        r'PATIENT\s+NAME|REFERRED\s+BY|ADDRESS|SAMPLE\s+(?:COLLECTED|RECEIVED|TYPE)|'
+        r'REPORT\s+(?:RELEASED|REMARKS|STATUS)|PROCESSED\s+AT|TESTS\s+DONE|PAGE\s*[:\-]|'
+        r'MALE\s*[:\-]|FEMALE\s*[:\-]|MEN\s*[:\-]|WOMEN\s*[:\-]|NORMAL\s*[:\-]|'
+        r'DEFICIENCY|INSUFFICIENCY|SUFFICIENCY|TOXICITY|NEGATIVE\s*[:\-]|EQUIVOCAL|POSITIVE\s*[:\-]|'
+        r'ACUTE\s+PHASE|EXTERNAL\s+QUALITY|COLLEGE\s+OF|CLINICAL\s+TRENDS|REMARKS\s*[:\-])',
+        re.I
+    )
+
+    BOUNDARY_STOP_RE = re.compile(
+        r'^(?:Method\s*[:\-]|Clinical\s+Significance|Please\s+correlate|Specifications\s*[:\-]|'
+        r'Kit\s+validation|Comments\s*[:\-]|Disclaimer|[*•]?\s*Note\s*[:\-]|Reference\s*[:\-]|'
+        r'Tests\s+Done|Report\s+Remarks|Page\s*:|External\s+quality|Remarks\s*:)',
+        re.I
+    )
+
     for i, y_k in enumerate(sorted_y):
         row_words = sorted(lines[y_k], key=lambda w: w["x0"])
         full_row_text = " ".join(w["text"] for w in row_words)
+        upper_full = full_row_text.upper()
+
+        # Skip table header rows completely
+        if ("TEST NAME" in upper_full and any(h in upper_full for h in ["VALUE", "TECHNOLOGY", "METHODOLOGY", "UNITS", "BIO. REF"])) or \
+           NON_TEST_PREFIX_RE.match(full_row_text.strip()):
+            continue
 
         # Exclude literature citations, journal footnotes, author references, and trimester pregnancy notes
         if re.search(r'\b(clinical perspective|ActaObset|Gynecol|Scand|et al\.|editorial|journal|citation|reference notes|guideline|disclaimer|Trimester)\b', full_row_text, re.I):
@@ -362,7 +506,7 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
             col4_words = [w["text"] for w in row_words if units_x - 15 <= w["x0"] < ref_x - 10]
             col5_words = [w["text"] for w in row_words if w["x0"] >= ref_x - 10]
         else:
-            # 4 columns (Page 3 summary format)
+            # 4 columns (summary format)
             col1_words = [w["text"] for w in row_words if w["x0"] < val_x - 15]
             col2_words = ["Calculated"]
             col3_words = [w["text"] for w in row_words if val_x - 15 <= w["x0"] < units_x - 15]
@@ -375,39 +519,37 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
         units_raw = " ".join(col4_words).strip()
         ref_raw = " ".join(col5_words).strip()
 
-        if not test_name_raw or test_name_raw.upper() in CATEGORY_HEADERS:
+        if not test_name_raw or test_name_raw.upper() in CATEGORY_HEADERS or NON_TEST_PREFIX_RE.match(test_name_raw):
             continue
 
         test_match = find_matching_test(test_name_raw)
 
-        # Multi-line wrapped test names
-        if not test_match and i + 1 < len(sorted_y):
+        # Multi-line wrapped test names (only if current row is purely a label fragment, not a value/header row)
+        if not test_match and not value_raw and not method_raw and i + 1 < len(sorted_y):
             next_row_w = sorted(lines[sorted_y[i+1]], key=lambda w: w["x0"])
             cutoff = (tech_x - 15) if tech_x else (val_x - 15)
             next_col1 = [w["text"] for w in next_row_w if w["x0"] < cutoff]
             if next_col1:
-                test_match = find_matching_test(f"{test_name_raw} {' '.join(next_col1)}")
+                next_col1_str = " ".join(next_col1)
+                if not NON_TEST_PREFIX_RE.match(next_col1_str):
+                    test_match = find_matching_test(f"{test_name_raw} {next_col1_str}")
 
         if test_match and test_match["name"] not in found_tests:
             val = None
             if "NON REACTIVE" in value_raw.upper() or "NEGATIVE" in value_raw.upper():
                 val = "NON REACTIVE"
             else:
-                # Strip unit exponents (like 'X 10^6', '10^6', '10^3', '10³', '10⁶') without corrupting numbers like 106.7
                 val_clean = re.sub(r'\bX\s*10\^?[36]\b', '', value_raw, flags=re.I)
                 val_clean = re.sub(r'\b10\^[36]\b|\b10[³⁶]\b', '', val_clean, flags=re.I)
-                # Discard pure range strings (e.g. '0.35 - 4.94')
                 if re.search(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)\s*$', val_clean):
                     val_clean = ""
                 num_m = re.search(r'([0-9]+(?:\.[0-9]+)?)', val_clean)
                 if num_m:
                     cand = num_m.group(1)
-                    # Discard 4-digit year numbers (e.g. 1987, 2024-2026) for non-count analytes
                     if cand.isdigit() and 1900 <= int(cand) <= 2099 and test_match["name"] not in ["PLATELET COUNT", "TOTAL LEUCOCYTE COUNT (WBC)"]:
                         cand = None
                     val = cand
 
-                # Lookahead on next row if value was wrapped
                 if val is None and i + 1 < len(sorted_y):
                     next_col3 = [w["text"] for w in lines[sorted_y[i+1]] if val_x - 15 <= w["x0"] < units_x - 15]
                     if next_col3:
@@ -421,28 +563,39 @@ def extract_vector_table_records(plumber_page: Any) -> Dict[str, Dict[str, Any]]
 
             if val is not None:
                 clean_u = units_raw.strip() if units_raw and units_raw.strip().upper() not in ["UNITS", "UNIT", "-", ""] else test_match.get("unit", "")
-                
-                # If ref_raw is empty or non-numeric, look ahead on following lines for biological reference interval
-                detected_ref = ref_raw
-                if not detected_ref or not re.search(r'[0-9]', detected_ref):
-                    for nxt_idx in range(i + 1, min(i + 8, len(sorted_y))):
-                        nxt_line_text = " ".join(w["text"] for w in sorted(lines[sorted_y[nxt_idx]], key=lambda w: w["x0"]))
-                        # Check gender specific labels or general Bio. Ref. Interval
-                        m_fem = re.search(r'(?:Women|Female|Females(?:\s*:\s*Normally\s*Menstruating)?)\s*[:\-]+\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)', nxt_line_text, re.I)
-                        m_male = re.search(r'(?:Men|Male|Males)\s*[:\-]+\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)', nxt_line_text, re.I)
-                        m_gen = re.search(r'(?:Bio\.?\s*Ref\.?\s*Interval\.?\s*[:-]+|Normal\s*[:-]+)\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)', nxt_line_text, re.I)
-                        
-                        if m_fem or m_male or m_gen:
-                            chosen_m = m_fem or m_male or m_gen
-                            detected_ref = chosen_m.group(1).strip()
+                clean_m = method_raw.strip()
+                if not clean_m or clean_m.upper() in ["TECHNOLOGY", "METHODOLOGY", "METHOD", "-"]:
+                    clean_m = test_match.get("method", "Automated")
+
+                # Extract Biological Reference Interval: use inline ref_raw if numeric, else scan strict per-test block
+                detected_ref = ref_raw if (ref_raw and re.search(r'[0-9]', ref_raw)) else ""
+                if not detected_ref:
+                    block_lines: List[str] = []
+                    for nxt_idx in range(i + 1, min(i + 16, len(sorted_y))):
+                        nxt_row_w = sorted(lines[sorted_y[nxt_idx]], key=lambda w: w["x0"])
+                        nxt_line_text = " ".join(w["text"] for w in nxt_row_w).strip()
+                        if not nxt_line_text:
+                            continue
+                        if BOUNDARY_STOP_RE.match(nxt_line_text):
                             break
+                        # Stop immediately if this line starts a DIFFERENT test row
+                        if tech_x:
+                            nxt_c1 = " ".join(w["text"] for w in nxt_row_w if w["x0"] < tech_x - 15).strip()
+                            nxt_c3 = " ".join(w["text"] for w in nxt_row_w if val_x - 15 <= w["x0"] < units_x - 15).strip()
+                            if nxt_c1 and nxt_c3 and re.search(r'[0-9]', nxt_c3) and not NON_TEST_PREFIX_RE.match(nxt_c1):
+                                nxt_test = find_matching_test(nxt_c1)
+                                if nxt_test and nxt_test["name"] != test_match["name"]:
+                                    break
+                        block_lines.append(nxt_line_text)
+                    detected_ref = _extract_ref_from_block(block_lines, gender=gender, age=age)
 
                 found_tests[test_match["name"]] = {
                     "test_entry": test_match,
                     "value": val,
                     "unit": clean_u,
-                    "method": method_raw or test_match.get("method", "Automated"),
-                    "ref_range": detected_ref
+                    "method": clean_m,
+                    "ref_range": detected_ref,
+                    "is_summary": is_summary_page
                 }
 
     return found_tests
@@ -726,16 +879,30 @@ def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
         # 1. High-precision coordinate vector extraction across digital pages
         full_text = ""
         with pdfplumber.open(file_path) as plumber_pdf:
+            page_texts = []
             for page in plumber_pdf.pages:
                 p_text = page.extract_text() or ""
+                page_texts.append(p_text)
                 full_text += "\n" + p_text
-                # Run coordinate-based column slicing
-                page_tests = extract_vector_table_records(page)
-                for k, v in page_tests.items():
-                    if k not in found_tests or (found_tests[k].get("method") == "Calculated" and v.get("method") != "Calculated"):
-                        found_tests[k] = v
 
-        metadata = extract_patient_metadata(full_text)
+            metadata = extract_patient_metadata(full_text)
+            patient_gender = metadata.get("gender") or "FEMALE"
+            age_digits = re.findall(r'\d+', str(metadata.get("age_gender") or ""))
+            patient_age = int(age_digits[0]) if age_digits else None
+
+            for page in plumber_pdf.pages:
+                # Run coordinate-based column slicing with patient demographics
+                page_tests = extract_vector_table_records(page, gender=patient_gender, age=patient_age)
+                for k, v in page_tests.items():
+                    if k not in found_tests:
+                        found_tests[k] = v
+                    else:
+                        existing = found_tests[k]
+                        # Detail pages always override summary pages; non-Calculated methods override Calculated
+                        if (existing.get("is_summary") and not v.get("is_summary")) or \
+                           (existing.get("method") == "Calculated" and v.get("method") != "Calculated") or \
+                           (not existing.get("ref_range") and v.get("ref_range") and not v.get("is_summary")):
+                            found_tests[k] = v
 
         # 2. Text line lookahead scan across digital pages
         if full_text.strip():
@@ -870,28 +1037,32 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
         cleaned_ref = re.sub(r'^(?:Bio\.?\s*Ref\.?\s*Interval\.?\s*[:-]?|Normal\s*[:-]?)\s*', '', extracted_ref, flags=re.I).strip()
         cleaned_ref = re.sub(r'[–—]', '-', cleaned_ref).strip()
 
+        is_compound_ref = ("|" in cleaned_ref) or bool(re.search(r'\b(?:am|pm|follicular|luteal)\b', cleaned_ref, re.I))
         m_range = re.search(r'([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?|<[=\s]*[0-9]+(?:\.[0-9]+)?|>[=\s]*[0-9]+(?:\.[0-9]+)?)', cleaned_ref)
         if m_range:
-            ref_range = m_range.group(1).strip()
+            ref_range = cleaned_ref if is_compound_ref else m_range.group(1).strip()
             min_val = None
             max_val = None
-            m_bounds = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', ref_range)
+            bounds_target = m_range.group(1).strip() if is_compound_ref else ref_range
+            m_bounds = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', bounds_target)
             if m_bounds:
                 min_val = float(m_bounds.group(1))
                 max_val = float(m_bounds.group(2))
             else:
-                m_lt = re.search(r'<[=\s]*([0-9]+(?:\.[0-9]+)?)', ref_range)
+                m_lt = re.search(r'<[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
                 if m_lt:
                     max_val = float(m_lt.group(1))
-                m_gt = re.search(r'>[=\s]*([0-9]+(?:\.[0-9]+)?)', ref_range)
+                m_gt = re.search(r'>[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
                 if m_gt:
                     min_val = float(m_gt.group(1))
 
-        # If test is ANA, normalize to CMIA AU/mL if value matches CMIA
+        # If test is ANA, normalize to CMIA AU/mL only when not an ELISA OD Ratio assay
+        method_str = str(found_info.get("method") or entry.get("method", "Automated"))
         if "ANTI NUCLEAR ANTIBODIES" in test_name or test_name == "ANA":
             val_m = re.search(r'([0-9]+(?:\.[0-9]+)?)', str(val) or '0')
             v_num = float(val_m.group(1)) if val_m else 0.0
-            if "AU" in str(clean_unit).upper() or v_num > 1.2 or "< 20" in str(ref_range):
+            is_elisa_od = ("OD" in str(clean_unit).upper()) or ("E.L.I.S.A" in method_str.upper()) or ("ELISA" in method_str.upper()) or ("0.9" in str(ref_range))
+            if not is_elisa_od and ("AU" in str(clean_unit).upper() or v_num > 5.0 or "< 20" in str(ref_range)):
                 clean_unit = "AU/mL"
                 ref_range = "< 20"
                 min_val = None
