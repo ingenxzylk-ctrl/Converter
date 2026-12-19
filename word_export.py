@@ -243,7 +243,7 @@ def get_clean_test_title(raw_title: str, is_male: bool) -> str:
 # Reusable Page Header Banner & Footer
 # ==============================================================================
 
-def _add_header_banner(doc: Document, patient_name: str, lab_code: str, show_meta: bool = True):
+def _add_header_banner(doc: Document, patient_name: str, lab_code: str, show_meta: bool = True, brand_name: str = "Zylk Health"):
     """
     Renders the exact dark-teal `#0D4D44` header banner seen at the top
     of every page in the PDF template. If show_meta is True, includes
@@ -254,7 +254,7 @@ def _add_header_banner(doc: Document, patient_name: str, lab_code: str, show_met
     banner.autofit = False
     _apply_table_geometry(banner, [8.0, 10.6])
 
-    # Left cell: "Zylk Health"
+    # Left cell: Clinic / Brand Name
     c_left = banner.rows[0].cells[0]
     _set_cell_bg(c_left, TEAL_BANNER)
     _set_cell_margins(c_left, top=60, bottom=60, left=140, right=80)
@@ -262,7 +262,7 @@ def _add_header_banner(doc: Document, patient_name: str, lab_code: str, show_met
     p_left = c_left.paragraphs[0]
     p_left.paragraph_format.space_before = Pt(0)
     p_left.paragraph_format.space_after = Pt(0)
-    r_left = p_left.add_run("Zylk Health")
+    r_left = p_left.add_run(brand_name or "Zylk Health")
     r_left.font.name = "Segoe UI"
     r_left.font.size = Pt(13)
     r_left.bold = True
@@ -427,6 +427,9 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     report_date = metadata.get("report_date") or metadata.get("collection_date") or "—"
     phone = metadata.get("phone") or "—"
     source_lab = metadata.get("source_lab") or "Third-Party Lab Report"
+    brand_name = (clinic.get("name") or "").strip() or "Zylk Health"
+    brand_email = (clinic.get("email") or "").strip() or "customercare@zylkhealth.com"
+    brand_phone = (clinic.get("phone") or "").strip() or "+91 98943 77521"
 
     test_pkg = (metadata.get("test_type") or "").strip()
     if test_pkg:
@@ -465,7 +468,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # ══════════════════════════════════════════════════════════════════════════
     # PAGE 1: DEMOGRAPHICS + TIER 1 OUT OF REFERENCE RANGE
     # ══════════════════════════════════════════════════════════════════════════
-    _add_header_banner(doc, patient_name, lab_code, show_meta=True)
+    _add_header_banner(doc, patient_name, lab_code, show_meta=True, brand_name=brand_name)
 
     # Title Area
     p_title = doc.add_paragraph()
@@ -639,7 +642,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # PAGE 2: COMPLETE HEMOGRAM / CBC REPORT (COMMERCIAL PANEL)
     # ══════════════════════════════════════════════════════════════════════════
     doc.add_page_break()
-    _add_header_banner(doc, patient_name, lab_code, show_meta=False)
+    _add_header_banner(doc, patient_name, lab_code, show_meta=False, brand_name=brand_name)
 
     # Section Headers
     p_cbc_tag = doc.add_paragraph()
@@ -832,7 +835,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # PAGE 3: TIER 3 - COMPREHENSIVE DIAGNOSTIC HEALTH REPORT (53 Analytes)
     # ══════════════════════════════════════════════════════════════════════════
     doc.add_page_break()
-    _add_header_banner(doc, patient_name, lab_code, show_meta=False)
+    _add_header_banner(doc, patient_name, lab_code, show_meta=False, brand_name=brand_name)
 
     # Section Headers
     p_t3_tag = doc.add_paragraph()
@@ -856,7 +859,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     p_t3_sub = doc.add_paragraph()
     p_t3_sub.paragraph_format.space_before = Pt(0)
     p_t3_sub.paragraph_format.space_after = Pt(2)
-    r_t3_sub = p_t3_sub.add_run("Complete laboratory audit of all tested biomarkers, methodologies and biological reference intervals.")
+    r_t3_sub = p_t3_sub.add_run("Complete laboratory audit of all tested biomarkers, units, and biological reference intervals.")
     r_t3_sub.font.name = "Segoe UI"
     r_t3_sub.font.size = Pt(7.0)
     r_t3_sub.font.color.rgb = MUTED_TEXT
@@ -900,7 +903,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # PAGE 4: CONDITIONS OF REPORTING & ADVISORY
     # ══════════════════════════════════════════════════════════════════════════
     doc.add_page_break()
-    _add_header_banner(doc, patient_name, lab_code, show_meta=False)
+    _add_header_banner(doc, patient_name, lab_code, show_meta=False, brand_name=brand_name)
 
     # Conditions Card (bordered box)
     t_cond = doc.add_table(rows=1, cols=1)
@@ -933,7 +936,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
         "Any unexpected abnormal result should be reconfirmed.",
         "Results should be interpreted only by medical professionals who understand the reporting units, reference ranges and limitations of the technologies used.",
         "This report is not valid for medico-legal purposes.",
-        "Zylk Health and its employees and representatives accept no liability for (a) any bodily injury, loss or damage arising from an assumed meaning of this report, or (b) any claim arising from the performance of the requested tests, including indirect, incidental or consequential damages. Total liability shall not exceed the invoiced amount for the services provided and paid for."
+        f"{brand_name} and its employees and representatives accept no liability for (a) any bodily injury, loss or damage arising from an assumed meaning of this report, or (b) any claim arising from the performance of the requested tests, including indirect, incidental or consequential damages. Total liability shall not exceed the invoiced amount for the services provided and paid for."
     ]
 
     for item in conditions_list:
@@ -977,7 +980,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     r_s1.font.size = Pt(7.2)
     r_s1.font.color.rgb = BODY_TEXT
 
-    r_s2 = p_sup.add_run("customercare@zylkhealth.com")
+    r_s2 = p_sup.add_run(brand_email)
     r_s2.font.name = "Segoe UI"
     r_s2.font.size = Pt(7.2)
     r_s2.bold = True
@@ -988,7 +991,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     r_s3.font.size = Pt(7.2)
     r_s3.font.color.rgb = BODY_TEXT
 
-    r_s4 = p_sup.add_run("+91 98943 77521")
+    r_s4 = p_sup.add_run(brand_phone)
     r_s4.font.name = "Segoe UI"
     r_s4.font.size = Pt(7.2)
     r_s4.bold = True

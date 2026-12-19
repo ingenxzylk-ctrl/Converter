@@ -4,7 +4,7 @@ Export service for high-fidelity A4 PDF report generation using Playwright Chrom
 from pathlib import Path
 import re
 import base64
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -41,7 +41,7 @@ def render_zylk_report_html(patient_data: dict) -> str:
     Renders patient_data using zylk_template.html (or branded_report.html)
     and inlines static images as base64 for self-contained, high-fidelity rendering.
     """
-    env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)))
+    env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)), autoescape=select_autoescape(["html", "xml"]))
     template_name = "zylk_template.html" if (TEMPLATES_DIR / "zylk_template.html").exists() else "branded_report.html"
     template = env.get_template(template_name)
 

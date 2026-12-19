@@ -21,6 +21,7 @@ from typing import Dict, Any, List, Optional
 from pathlib import Path
 
 from fastapi import FastAPI, File, UploadFile, Request, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -53,6 +54,23 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="LabReport Transformer")
 
+# CORS configuration (AUD-23): restrict origins via ALLOWED_ORIGINS env var if set
+_raw_origins = (os.environ.get("ALLOWED_ORIGINS") or "").strip()
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()] if _raw_origins else [
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
+)
+
+_rate_limit_buckets: Dict[str, List[float]] = {}
+RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "60"))
+
 
 @app.middleware("http")
 async def security_and_auth_middleware(request: Request, call_next):
@@ -62,6 +80,16 @@ async def security_and_auth_middleware(request: Request, call_next):
         provided = request.headers.get("X-API-Key") or request.query_params.get("api_key") or ""
         if provided != api_key:
             return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+
+    # Sliding-window per-IP rate limiting on /api/* (AUD-23)
+    if request.url.path.startswith("/api/") and RATE_LIMIT_PER_MIN > 0:
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.time()
+        hits = [ts for ts in _rate_limit_buckets.get(client_ip, []) if now - ts < 60.0]
+        if len(hits) >= RATE_LIMIT_PER_MIN:
+            return JSONResponse(status_code=429, content={"detail": "Too many requests. Please try again shortly."})
+        hits.append(now)
+        _rate_limit_buckets[client_ip] = hits
 
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"

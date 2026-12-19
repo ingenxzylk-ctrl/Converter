@@ -18,7 +18,7 @@
       margin: 0;
       padding: 0;
       background-color: #f1f5f9;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-family: 'Segoe UI', 'DejaVu Sans', 'Liberation Sans', 'Noto Sans', Arial, sans-serif;
       color: #1e293b;
       font-size: 8.5px;
       line-height: 1.35;
@@ -218,7 +218,7 @@
       align-items: center;
       margin-top: 3px;
       font-size: 7.2px;
-      color: #94a3b8;
+      color: #64748b;
     }
 
     /* Page 4: Conditions of Reporting & Advisory */
@@ -405,6 +405,9 @@
       color: #dc2626 !important;
       font-weight: 800 !important;
     }
+    .val-normal {
+      font-weight: 600;
+    }
 
     /* 53-parameter master table */
     .report-table-53 {
@@ -533,7 +536,7 @@
   <div class="report-page">
     <!-- Top Header Banner -->
     <div class="top-header-banner">
-      <div class="brand-left">Zylk Health</div>
+      <div class="brand-left">{{ clinic.name or 'Zylk Health' }}</div>
       <div class="brand-right">
         <div class="brand-right-title">LABORATORY REPORT SUMMARY</div>
         <div class="brand-right-meta">{{ (metadata.patient_name or 'PATIENT NOT PROVIDED') | upper }} | Lab code: {{ metadata.lab_code or metadata.sample_id or '—' }}</div>
@@ -620,7 +623,7 @@
       </div>
 
       <div class="cover-hero-wrap" style="padding: 12px; flex-direction: column; text-align: center; color: #ffffff;">
-        <div style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">Zylk</div>
+        <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">{{ clinic.name or 'Zylk Health' }}</div>
         <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #99f6e4; margin-bottom: 8px;">Health Summary</div>
         <div style="border-top: 1px solid rgba(153,246,228,0.35); width: 70%; margin: 4px auto 8px auto;"></div>
         <div style="font-size: 7.5px; line-height: 1.35; color: #e2e8f0;">
@@ -689,7 +692,7 @@
   <div class="report-page">
     <!-- Top Header Banner -->
     <div class="top-header-banner">
-      <div class="brand-left">Zylk Health</div>
+      <div class="brand-left">{{ clinic.name or 'Zylk Health' }}</div>
     </div>
 
     <!-- CBC Section Header -->
@@ -714,74 +717,74 @@
         {% set is_male = (metadata.gender|upper == 'MALE') or ('MEN' in (metadata.test_type|upper)) %}
         <tr class="cat-header-row"><td colspan="5">RED BLOOD CELL INDICES</td></tr>
         {% set _hb = tmap.get('HEMOGLOBIN', {}) %}
-        <tr><td style="font-weight: 700;">HEMOGLOBIN</td><td>{{ _hb.get('method','SLS-Hemoglobin Method') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_hb.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _hb.get('value','—') }}</td><td>{{ _hb.get('unit','g/dL') }}</td><td style="font-weight: 600;">{{ _hb.get('ref_range') or ('13.0 - 17.0' if is_male else '12.0 - 15.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">HEMOGLOBIN</td><td>{{ _hb.get('method','SLS-Hemoglobin Method') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_hb.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _hb.get('value','—') }}</td><td>{{ _hb.get('unit','g/dL') }}</td><td style="font-weight: 600;">{{ _hb.get('ref_range') or ('13.0 - 17.0' if is_male else '12.0 - 15.0') }}</td></tr>
         {% set _pcv = tmap.get('HEMATOCRIT (PCV)', {}) %}
-        <tr><td style="font-weight: 700;">HEMATOCRIT (PCV)</td><td>{{ _pcv.get('method','CPH Detection') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_pcv.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _pcv.get('value','—') }}</td><td>{{ _pcv.get('unit','%') }}</td><td style="font-weight: 600;">{{ _pcv.get('ref_range') or ('40.0 - 50.0' if is_male else '36.0 - 46.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">HEMATOCRIT (PCV)</td><td>{{ _pcv.get('method','CPH Detection') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_pcv.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _pcv.get('value','—') }}</td><td>{{ _pcv.get('unit','%') }}</td><td style="font-weight: 600;">{{ _pcv.get('ref_range') or ('40.0 - 50.0' if is_male else '36.0 - 46.0') }}</td></tr>
         {% set _rbc = tmap.get('TOTAL RBC', {}) %}
-        <tr><td style="font-weight: 700;">TOTAL RBC</td><td>{{ _rbc.get('method','HF & EI') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rbc.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _rbc.get('value','—') }}</td><td>{{ _rbc.get('unit','x 10^6/uL') }}</td><td style="font-weight: 600;">{{ _rbc.get('ref_range') or ('4.5 - 5.5' if is_male else '3.8 - 4.8') }}</td></tr>
+        <tr><td style="font-weight: 700;">TOTAL RBC</td><td>{{ _rbc.get('method','HF & EI') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rbc.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _rbc.get('value','—') }}</td><td>{{ _rbc.get('unit','x 10^6/uL') }}</td><td style="font-weight: 600;">{{ _rbc.get('ref_range') or ('4.5 - 5.5' if is_male else '3.8 - 4.8') }}</td></tr>
         {% set _mcv = tmap.get('MEAN CORPUSCULAR VOLUME (MCV)', {}) %}
-        <tr><td style="font-weight: 700;">Mean Corpuscular Volume (MCV)</td><td>{{ _mcv.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mcv.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mcv.get('value','—') }}</td><td>{{ _mcv.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _mcv.get('ref_range','83.0 - 101.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Mean Corpuscular Volume (MCV)</td><td>{{ _mcv.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mcv.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mcv.get('value','—') }}</td><td>{{ _mcv.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _mcv.get('ref_range','83.0 - 101.0') }}</td></tr>
         {% set _mch = tmap.get('MEAN CORPUSCULAR HEMOGLOBIN (MCH)', {}) %}
-        <tr><td style="font-weight: 700;">Mean Corpuscular Hemoglobin (MCH)</td><td>{{ _mch.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mch.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mch.get('value','—') }}</td><td>{{ _mch.get('unit','pg') }}</td><td style="font-weight: 600;">{{ _mch.get('ref_range','27.0 - 32.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Mean Corpuscular Hemoglobin (MCH)</td><td>{{ _mch.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mch.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mch.get('value','—') }}</td><td>{{ _mch.get('unit','pg') }}</td><td style="font-weight: 600;">{{ _mch.get('ref_range','27.0 - 32.0') }}</td></tr>
         {% set _mchc = tmap.get('MEAN CORP. HEMO. CONC (MCHC)', {}) %}
-        <tr><td style="font-weight: 700;">Mean Corp. Hemo. Conc. (MCHC)</td><td>{{ _mchc.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mchc.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mchc.get('value','—') }}</td><td>{{ _mchc.get('unit','g/dL') }}</td><td style="font-weight: 600;">{{ _mchc.get('ref_range','31.5 - 34.5') }}</td></tr>
+        <tr><td style="font-weight: 700;">Mean Corp. Hemo. Conc. (MCHC)</td><td>{{ _mchc.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mchc.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mchc.get('value','—') }}</td><td>{{ _mchc.get('unit','g/dL') }}</td><td style="font-weight: 600;">{{ _mchc.get('ref_range','31.5 - 34.5') }}</td></tr>
         {% set _rdwsd = tmap.get('RED CELL DISTRIBUTION WIDTH - SD (RDW-SD)', {}) %}
-        <tr><td style="font-weight: 700;">Red Cell Distribution Width (RDW-SD)</td><td>{{ _rdwsd.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwsd.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _rdwsd.get('value','—') }}</td><td>{{ _rdwsd.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _rdwsd.get('ref_range') or ('39 - 46' if is_male else '39.0 - 46.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Red Cell Distribution Width (RDW-SD)</td><td>{{ _rdwsd.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwsd.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _rdwsd.get('value','—') }}</td><td>{{ _rdwsd.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _rdwsd.get('ref_range') or ('39 - 46' if is_male else '39.0 - 46.0') }}</td></tr>
         {% set _rdwcv = tmap.get('RED CELL DISTRIBUTION WIDTH (RDW - CV)', {}) %}
-        <tr><td style="font-weight: 700;">Red Cell Distribution Width (RDW-CV)</td><td>{{ _rdwcv.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwcv.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _rdwcv.get('value','—') }}</td><td>{{ _rdwcv.get('unit','%') }}</td><td style="font-weight: 600;">{{ _rdwcv.get('ref_range','11.6 - 14.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Red Cell Distribution Width (RDW-CV)</td><td>{{ _rdwcv.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwcv.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _rdwcv.get('value','—') }}</td><td>{{ _rdwcv.get('unit','%') }}</td><td style="font-weight: 600;">{{ _rdwcv.get('ref_range','11.6 - 14.0') }}</td></tr>
         {% set _rdwi = tmap.get('RED CELL DISTRIBUTION WIDTH INDEX (RDWI)', {}) %}
-        <tr><td style="font-weight: 700;">RBC Distribution Width Index (RDWI)</td><td>{{ _rdwi.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwi.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _rdwi.get('value','—') }}</td><td>-</td><td style="font-weight: 600;">Refer notes</td></tr>
+        <tr><td style="font-weight: 700;">RBC Distribution Width Index (RDWI)</td><td>{{ _rdwi.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_rdwi.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _rdwi.get('value','—') }}</td><td>-</td><td style="font-weight: 600;">Refer notes</td></tr>
         {% set _mi = tmap.get('MENTZER INDEX', {}) %}
-        <tr><td style="font-weight: 700;">Mentzer Index</td><td>{{ _mi.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mi.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mi.get('value','—') }}</td><td>-</td><td style="font-weight: 600;">Refer notes</td></tr>
+        <tr><td style="font-weight: 700;">Mentzer Index</td><td>{{ _mi.get('method','Calculated') }}</td><td style="text-align: center;" class="{{ 'val-red' if (_mi.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mi.get('value','—') }}</td><td>-</td><td style="font-weight: 600;">Refer notes</td></tr>
 
         <!-- WHITE BLOOD CELLS -->
         <tr class="cat-header-row"><td colspan="5">WHITE BLOOD CELLS</td></tr>
         {% set _wbc = tmap.get('TOTAL LEUCOCYTE COUNT (WBC)', {}) %}
-        <tr><td style="font-weight: 700;">TOTAL LEUCOCYTE COUNT (WBC)</td><td>HF &amp; FC</td><td style="text-align: center;" class="{{ 'val-red' if (_wbc.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _wbc.get('value','—') }}</td><td>{{ _wbc.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _wbc.get('ref_range','4.0 - 10.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">TOTAL LEUCOCYTE COUNT (WBC)</td><td>HF &amp; FC</td><td style="text-align: center;" class="{{ 'val-red' if (_wbc.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _wbc.get('value','—') }}</td><td>{{ _wbc.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _wbc.get('ref_range','4.0 - 10.0') }}</td></tr>
         {% set _neu = tmap.get('NEUTROPHILS', {}) %}
-        <tr><td style="font-weight: 700;">Neutrophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_neu.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _neu.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _neu.get('ref_range','40 - 80') }}</td></tr>
+        <tr><td style="font-weight: 700;">Neutrophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_neu.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _neu.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _neu.get('ref_range','40 - 80') }}</td></tr>
         {% set _lym = tmap.get('LYMPHOCYTES', {}) %}
-        <tr><td style="font-weight: 700;">Lymphocytes Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_lym.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _lym.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _lym.get('ref_range','20 - 40') }}</td></tr>
+        <tr><td style="font-weight: 700;">Lymphocytes Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_lym.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _lym.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _lym.get('ref_range','20 - 40') }}</td></tr>
         {% set _mon = tmap.get('MONOCYTES', {}) %}
-        <tr><td style="font-weight: 700;">Monocytes Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_mon.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mon.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _mon.get('ref_range','2 - 10') }}</td></tr>
+        <tr><td style="font-weight: 700;">Monocytes Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_mon.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mon.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _mon.get('ref_range','2 - 10') }}</td></tr>
         {% set _eos = tmap.get('EOSINOPHILS', {}) %}
-        <tr><td style="font-weight: 700;">Eosinophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_eos.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _eos.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _eos.get('ref_range','1 - 6') }}</td></tr>
+        <tr><td style="font-weight: 700;">Eosinophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_eos.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _eos.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _eos.get('ref_range','1 - 6') }}</td></tr>
         {% set _bas = tmap.get('BASOPHILS', {}) %}
-        <tr><td style="font-weight: 700;">Basophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_bas.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _bas.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _bas.get('ref_range','0 - 2') }}</td></tr>
+        <tr><td style="font-weight: 700;">Basophils Percentage</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_bas.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _bas.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _bas.get('ref_range','0 - 2') }}</td></tr>
         {% set _ig = tmap.get('IMMATURE GRANULOCYTE PERCENTAGE (IG%)', {}) %}
-        <tr><td style="font-weight: 700;">Immature Granulocytes Percentage (IG%)</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_ig.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _ig.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _ig.get('ref_range') or ('0.0 - 0.5' if is_male else '0.0 - 0.4') }}</td></tr>
+        <tr><td style="font-weight: 700;">Immature Granulocytes Percentage (IG%)</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_ig.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _ig.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _ig.get('ref_range') or ('0.0 - 0.5' if is_male else '0.0 - 0.4') }}</td></tr>
         {% set _nrbc = tmap.get('NUCLEATED RED BLOOD CELLS %', {}) %}
-        <tr><td style="font-weight: 700;">Nucleated Red Blood Cells %</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_nrbc.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _nrbc.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _nrbc.get('ref_range') or '0.0 - 5.0' }}</td></tr>
+        <tr><td style="font-weight: 700;">Nucleated Red Blood Cells %</td><td>Flow Cytometry</td><td style="text-align: center;" class="{{ 'val-red' if (_nrbc.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _nrbc.get('value','—') }}</td><td>%</td><td style="font-weight: 600;">{{ _nrbc.get('ref_range') or '0.0 - 5.0' }}</td></tr>
 
         <!-- ABSOLUTE LEUKOCYTE COUNT -->
         <tr class="cat-header-row"><td colspan="5">ABSOLUTE LEUKOCYTE COUNT</td></tr>
         {% set _aneu = tmap.get('NEUTROPHILS - ABSOLUTE COUNT', {}) %}
-        <tr><td style="font-weight: 700;">Neutrophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aneu.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _aneu.get('value','—') }}</td><td>{{ _aneu.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aneu.get('ref_range','2.0 - 7.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Neutrophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aneu.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _aneu.get('value','—') }}</td><td>{{ _aneu.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aneu.get('ref_range','2.0 - 7.0') }}</td></tr>
         {% set _alym = tmap.get('LYMPHOCYTES - ABSOLUTE COUNT', {}) %}
-        <tr><td style="font-weight: 700;">Lymphocytes - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_alym.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _alym.get('value','—') }}</td><td>{{ _alym.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _alym.get('ref_range','1.0 - 3.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Lymphocytes - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_alym.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _alym.get('value','—') }}</td><td>{{ _alym.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _alym.get('ref_range','1.0 - 3.0') }}</td></tr>
         {% set _amon = tmap.get('MONOCYTES - ABSOLUTE COUNT', {}) %}
-        <tr><td style="font-weight: 700;">Monocytes - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_amon.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _amon.get('value','—') }}</td><td>{{ _amon.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _amon.get('ref_range','0.2 - 1.0') }}</td></tr>
+        <tr><td style="font-weight: 700;">Monocytes - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_amon.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _amon.get('value','—') }}</td><td>{{ _amon.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _amon.get('ref_range','0.2 - 1.0') }}</td></tr>
         {% set _abas = tmap.get('BASOPHILS - ABSOLUTE COUNT', {}) %}
-        <tr><td style="font-weight: 700;">Basophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_abas.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _abas.get('value','—') }}</td><td>{{ _abas.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _abas.get('ref_range','0.02 - 0.1') }}</td></tr>
+        <tr><td style="font-weight: 700;">Basophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_abas.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _abas.get('value','—') }}</td><td>{{ _abas.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _abas.get('ref_range','0.02 - 0.1') }}</td></tr>
         {% set _aeos = tmap.get('EOSINOPHILS - ABSOLUTE COUNT', {}) %}
-        <tr><td style="font-weight: 700;">Eosinophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aeos.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _aeos.get('value','—') }}</td><td>{{ _aeos.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aeos.get('ref_range','0.02 - 0.5') }}</td></tr>
+        <tr><td style="font-weight: 700;">Eosinophils - Absolute Count</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aeos.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _aeos.get('value','—') }}</td><td>{{ _aeos.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aeos.get('ref_range','0.02 - 0.5') }}</td></tr>
         {% set _aig = tmap.get('IMMATURE GRANULOCYTES (IG)', {}) %}
-        <tr><td style="font-weight: 700;">Immature Granulocytes (IG)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aig.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _aig.get('value','—') }}</td><td>{{ _aig.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aig.get('ref_range','0.0 - 0.3') }}</td></tr>
+        <tr><td style="font-weight: 700;">Immature Granulocytes (IG)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_aig.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _aig.get('value','—') }}</td><td>{{ _aig.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _aig.get('ref_range','0.0 - 0.3') }}</td></tr>
         {% set _anrbc = tmap.get('NUCLEATED RED BLOOD CELLS', {}) %}
-        <tr><td style="font-weight: 700;">Nucleated Red Blood Cells</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_anrbc.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _anrbc.get('value','—') }}</td><td>{{ _anrbc.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _anrbc.get('ref_range','0.0 - 0.5') }}</td></tr>
+        <tr><td style="font-weight: 700;">Nucleated Red Blood Cells</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_anrbc.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _anrbc.get('value','—') }}</td><td>{{ _anrbc.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _anrbc.get('ref_range','0.0 - 0.5') }}</td></tr>
 
         <!-- PLATELET COUNT & INDICES (Thyrocare Order: COUNT -> MPV -> PDW -> PLCR -> PCT) -->
         <tr class="cat-header-row"><td colspan="5">PLATELET COUNT &amp; INDICES</td></tr>
         {% set _plt = tmap.get('PLATELET COUNT', {}) %}
-        <tr><td style="font-weight: 700;">PLATELET COUNT</td><td>HF &amp; EI</td><td style="text-align: center;" class="{{ 'val-red' if (_plt.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _plt.get('value','—') }}</td><td>{{ _plt.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _plt.get('ref_range','150 - 410') }}</td></tr>
+        <tr><td style="font-weight: 700;">PLATELET COUNT</td><td>HF &amp; EI</td><td style="text-align: center;" class="{{ 'val-red' if (_plt.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _plt.get('value','—') }}</td><td>{{ _plt.get('unit','x 10^3/uL') }}</td><td style="font-weight: 600;">{{ _plt.get('ref_range','150 - 410') }}</td></tr>
         {% set _mpv = tmap.get('MEAN PLATELET VOLUME (MPV)', {}) %}
-        <tr><td style="font-weight: 700;">Mean Platelet Volume (MPV)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_mpv.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _mpv.get('value','—') }}</td><td>{{ _mpv.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _mpv.get('ref_range','6.5 - 12') }}</td></tr>
+        <tr><td style="font-weight: 700;">Mean Platelet Volume (MPV)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_mpv.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _mpv.get('value','—') }}</td><td>{{ _mpv.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _mpv.get('ref_range','6.5 - 12') }}</td></tr>
         {% set _pdw = tmap.get('PLATELET DISTRIBUTION WIDTH (PDW)', {}) %}
-        <tr><td style="font-weight: 700;">Platelet Distribution Width (PDW)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_pdw.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _pdw.get('value','—') }}</td><td>{{ _pdw.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _pdw.get('ref_range','9.6 - 15.2') }}</td></tr>
+        <tr><td style="font-weight: 700;">Platelet Distribution Width (PDW)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_pdw.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _pdw.get('value','—') }}</td><td>{{ _pdw.get('unit','fL') }}</td><td style="font-weight: 600;">{{ _pdw.get('ref_range','9.6 - 15.2') }}</td></tr>
         {% set _plcr = tmap.get('PLATELET TO LARGE CELL RATIO (PLCR)', {}) %}
-        <tr><td style="font-weight: 700;">Platelet to Large Cell Ratio (PLCR)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_plcr.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _plcr.get('value','—') }}</td><td>{{ _plcr.get('unit','%') }}</td><td style="font-weight: 600;">{{ _plcr.get('ref_range','19.7 - 42.4') }}</td></tr>
+        <tr><td style="font-weight: 700;">Platelet to Large Cell Ratio (PLCR)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_plcr.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _plcr.get('value','—') }}</td><td>{{ _plcr.get('unit','%') }}</td><td style="font-weight: 600;">{{ _plcr.get('ref_range','19.7 - 42.4') }}</td></tr>
         {% set _pct = tmap.get('PLATELETCRIT (PCT)', {}) %}
-        <tr><td style="font-weight: 700;">Plateletcrit (PCT)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_pct.get('flag')|upper) in ['HIGH','LOW'] else 'font-weight: 600;' }}">{{ _pct.get('value','—') }}</td><td>{{ _pct.get('unit','%') }}</td><td style="font-weight: 600;">{{ _pct.get('ref_range','0.19 - 0.39') }}</td></tr>
+        <tr><td style="font-weight: 700;">Plateletcrit (PCT)</td><td>Calculated</td><td style="text-align: center;" class="{{ 'val-red' if (_pct.get('flag')|upper) in ['HIGH','LOW','ABNORMAL'] else 'val-normal' }}">{{ _pct.get('value','—') }}</td><td>{{ _pct.get('unit','%') }}</td><td style="font-weight: 600;">{{ _pct.get('ref_range','0.19 - 0.39') }}</td></tr>
       </tbody>
     </table>
 
@@ -814,14 +817,14 @@
   <div class="report-page">
     <!-- Top Header Banner -->
     <div class="top-header-banner">
-      <div class="brand-left">Zylk Health</div>
+      <div class="brand-left">{{ clinic.name or 'Zylk Health' }}</div>
     </div>
 
     <!-- Title Area -->
     <div class="section-title-wrap" style="margin-bottom: 4px;">
       <div style="font-size: 8px; font-weight: 800; color: #0d4d44; text-transform: uppercase; letter-spacing: 0.5px;">TIER 3: INDIVIDUAL ANALYTES (FULL LAB PARAMETERS)</div>
       <h2 class="main-title" style="font-size: 14px;">Comprehensive Diagnostic Health Report</h2>
-      <p class="main-subtitle">Complete laboratory audit of all tested biomarkers, methodologies and biological reference intervals.</p>
+      <p class="main-subtitle">Complete laboratory audit of all tested biomarkers, units, and biological reference intervals.</p>
     </div>
 
     <table class="report-table-53">
@@ -866,7 +869,7 @@
   <div class="report-page">
     <!-- Top Header Banner -->
     <div class="top-header-banner">
-      <div class="brand-left">Zylk Health</div>
+      <div class="brand-left">{{ clinic.name or 'Zylk Health' }}</div>
     </div>
 
     <!-- Conditions of Reporting Box -->
@@ -879,13 +882,13 @@
         <li>Any unexpected abnormal result should be reconfirmed.</li>
         <li>Results should be interpreted only by medical professionals who understand the reporting units, reference ranges and limitations of the technologies used.</li>
         <li>This report is not valid for medico-legal purposes.</li>
-        <li>Zylk Health and its employees and representatives accept no liability for (a) any bodily injury, loss or damage arising from an assumed meaning of this report, or (b) any claim arising from the performance of the requested tests, including indirect, incidental or consequential damages. Total liability shall not exceed the invoiced amount for the services provided and paid for.</li>
+        <li>{{ clinic.name or 'Zylk Health' }} and its employees and representatives accept no liability for (a) any bodily injury, loss or damage arising from an assumed meaning of this report, or (b) any claim arising from the performance of the requested tests, including indirect, incidental or consequential damages. Total liability shall not exceed the invoiced amount for the services provided and paid for.</li>
       </ul>
     </div>
 
     <!-- Feedback & Clinical Support Box -->
     <div class="feedback-support-box">
-      For suggestions, complaints, clinical support or feedback, email <strong>customercare@zylkhealth.com</strong> or call <strong>+91 98943 77521</strong>.
+      For suggestions, complaints, clinical support or feedback, email <strong>{{ clinic.email or 'customercare@zylkhealth.com' }}</strong> or call <strong>{{ clinic.phone or '+91 98943 77521' }}</strong>.
     </div>
 
     <!-- End of report divider -->

@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>InGenX Labs - Blood Test Converter</title>
-  <!-- Tailwind CSS & Lucide Icons via CDN -->
+  <!-- Tailwind CSS & pinned Lucide/Alpine CDNs (for production, replace Tailwind Play CDN with prebuilt CSS) -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" crossorigin="anonymous"></script>
   <style>
     [x-cloak] { display: none !important; }
     /* Custom scrollbar */
@@ -62,7 +62,7 @@
           @drop.prevent="handleDrop($event)"
           :class="isDragging ? 'border-sky-500 bg-sky-50' : 'border-slate-300 hover:border-sky-400 bg-slate-50'"
           class="flex-1 border-2 border-dashed rounded-lg p-4 sm:p-5 flex items-center justify-center transition cursor-pointer"
-          @click="$refs.fileInput.click()">
+          @click="if (!isLoading) $refs.fileInput.click()">
           <input type="file" x-ref="fileInput" @change="handleFileSelect($event)" accept=".pdf,image/*" multiple class="hidden">
           <div class="text-center">
             <i data-lucide="upload-cloud" class="w-7 h-7 sm:w-8 sm:h-8 mx-auto text-sky-600 mb-1"></i>
@@ -135,12 +135,12 @@
                 <i data-lucide="file-check" class="w-4 h-4 text-slate-500"></i>
                 <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Original Document</span>
               </div>
-              <div class="flex items-center space-x-1.5 sm:space-x-2" x-if="previewImages.length > 1">
-                <button @click="prevPage()" :disabled="currentPage === 0" class="p-1 rounded hover:bg-slate-200 disabled:opacity-30">
+              <div class="flex items-center space-x-1.5 sm:space-x-2" x-show="previewImages.length > 1">
+                <button type="button" @click="prevPage()" :disabled="currentPage === 0" aria-label="Previous page" class="p-1 rounded hover:bg-slate-200 disabled:opacity-30">
                   <i data-lucide="chevron-left" class="w-4 h-4"></i>
                 </button>
                 <span class="text-[11px] sm:text-xs text-slate-600 font-medium" x-text="`Page ${currentPage + 1} of ${previewImages.length}`"></span>
-                <button @click="nextPage()" :disabled="currentPage >= previewImages.length - 1" class="p-1 rounded hover:bg-slate-200 disabled:opacity-30">
+                <button type="button" @click="nextPage()" :disabled="currentPage >= previewImages.length - 1" aria-label="Next page" class="p-1 rounded hover:bg-slate-200 disabled:opacity-30">
                   <i data-lucide="chevron-right" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -188,10 +188,10 @@
                     <input type="text" x-model="metadata.age_gender" placeholder="e.g. 24 or 24Y/M" class="w-full px-2.5 py-2 sm:py-1.5 bg-white border border-slate-300 rounded text-slate-800 focus:ring-1 focus:ring-sky-500">
                   </div>
                   <div>
-                    <label class="block text-slate-500 font-semibold mb-1">Template Patient Image</label>
-                    <select x-model="metadata.gender" class="w-full px-2.5 py-2 sm:py-1.5 bg-white border border-slate-300 rounded font-bold text-sky-700 focus:ring-1 focus:ring-sky-500">
-                      <option value="FEMALE">👩 Female (Woman in Saree)</option>
-                      <option value="MALE">👨 Male (Man in Green T-shirt)</option>
+                    <label for="patient-gender-select" class="block text-slate-500 font-semibold mb-1">Biological Sex (Reference Ranges)</label>
+                    <select id="patient-gender-select" x-model="metadata.gender" class="w-full px-2.5 py-2 sm:py-1.5 bg-white border border-slate-300 rounded font-bold text-sky-700 focus:ring-1 focus:ring-sky-500">
+                      <option value="FEMALE">Female (F)</option>
+                      <option value="MALE">Male (M)</option>
                     </select>
                   </div>
                   <div>
@@ -244,12 +244,12 @@
                   <table class="w-full min-w-[560px] text-left text-xs border-collapse">
                     <thead class="sticky top-0 bg-slate-100 text-slate-600 font-bold uppercase text-[10px] tracking-wider z-10 shadow-xs">
                       <tr>
-                        <th class="p-2.5">Investigation</th>
-                        <th class="p-2.5 w-24 text-center">Value</th>
-                        <th class="p-2.5 w-20">Unit</th>
-                        <th class="p-2.5 w-28">Ref Interval</th>
-                        <th class="p-2.5 w-20 text-center">Flag</th>
-                        <th class="p-2.5 w-10 text-center"></th>
+                        <th scope="col" class="p-2.5">Investigation</th>
+                        <th scope="col" class="p-2.5 w-24 text-center">Value</th>
+                        <th scope="col" class="p-2.5 w-20">Unit</th>
+                        <th scope="col" class="p-2.5 w-28">Ref Interval</th>
+                        <th scope="col" class="p-2.5 w-20 text-center">Flag</th>
+                        <th scope="col" class="p-2.5 w-10 text-center"><span class="sr-only">Delete</span></th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
@@ -295,7 +295,7 @@
                           </td>
                           <!-- Delete Action -->
                           <td class="p-2 sm:p-2.5 text-center">
-                            <button @click="removeTestRow(index)" class="text-slate-400 hover:text-red-600 transition p-1.5 rounded hover:bg-red-50">
+                            <button type="button" @click="removeTestRow(index)" aria-label="Remove test row" class="text-slate-400 hover:text-red-600 transition p-1.5 rounded hover:bg-red-50">
                               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
                           </td>
@@ -375,7 +375,7 @@
         <h3 class="text-xs sm:text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center">
           <i data-lucide="building" class="w-4 h-4 mr-2 text-sky-600"></i> Your Clinic Branding
         </h3>
-        <button @click="showClinicModal = false" class="p-1 rounded text-slate-400 hover:text-slate-600">
+        <button type="button" @click="showClinicModal = false" aria-label="Close clinic settings" class="p-1 rounded text-slate-400 hover:text-slate-600">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -527,11 +527,11 @@
 
         // Custom Clinic Branding
         clinic: {
-          name: 'Ingenx Labs Pvt Ltd',
+          name: 'Zylk Health',
           tagline: 'Healthcare Diagnostics & Wellness Solutions',
           address: 'INGENX LABS Pvt Ltd, P18, Shifa Golden City, Tirunelveli. - 627007',
-          phone: ' +91 98943 77521',
-          email: ' customercare@zylkhealth.com'
+          phone: '+91 98943 77521',
+          email: 'customercare@zylkhealth.com'
         },
 
         // Extracted Patient Information
@@ -579,9 +579,10 @@
 
         handleFileSelect(event) {
           const files = event.target.files;
-          if (files && files.length > 0) {
+          if (files && files.length > 0 && !this.isLoading) {
             this.uploadFiles(files);
           }
+          event.target.value = '';
         },
 
         async uploadFiles(fileList) {
@@ -606,6 +607,11 @@
               throw new Error(errJson.detail || resp.statusText);
             }
 
+            const ct = resp.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) {
+              const txt = await resp.text();
+              throw new Error(`Unexpected server response (${resp.status}): ${txt.slice(0, 120)}`);
+            }
             const data = await resp.json();
             this.populateData(data);
           } catch (err) {
@@ -625,10 +631,21 @@
 
           try {
             const resp = await fetch('/api/sample');
+            if (!resp.ok) {
+              const errJson = await resp.json().catch(() => ({}));
+              throw new Error(errJson.detail || resp.statusText);
+            }
+            const ct = resp.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) {
+              const txt = await resp.text();
+              throw new Error(`Unexpected server response (${resp.status}): ${txt.slice(0, 120)}`);
+            }
             const data = await resp.json();
             this.populateData(data);
           } catch (err) {
             alert('Failed to load sample: ' + err.message);
+            this.statusText = 'Error';
+            this.statusDetail = err.message;
           } finally {
             this.isLoading = false;
             this.$nextTick(() => lucide.createIcons());
@@ -701,47 +718,60 @@
         },
 
         updateFlag(test) {
-          // Dynamic recalculation of flag with regex number extraction
+          // Dynamic recalculation of flag matching backend blood_tests_db.determine_flag_gender
           if (!test) return;
           const valClean = (test.value || '').toString().trim();
-          if (!valClean || ['—', '-', 'None'].includes(valClean)) {
+          if (!valClean || ['—', '-', 'None', 'N/A'].includes(valClean)) {
             test.flag = 'NORMAL';
             return;
           }
-          const matchVal = valClean.match(/([0-9]+(?:\.[0-9]+)?)/);
+          const valUpper = valClean.toUpperCase();
+          if (/\b(?:NON[\-\s]?REACTIVE|NEGATIVE|ABSENT|NOT\s+DETECTED)\b/.test(valUpper)) {
+            test.flag = 'NORMAL';
+            return;
+          }
+          if (/\b(?:WEAKLY\s+POSITIVE|REACTIVE|POSITIVE|EQUIVOCAL|BORDERLINE|DETECTED|PRESENT)\b/.test(valUpper)) {
+            test.flag = 'ABNORMAL';
+            return;
+          }
+          const noCommas = valClean.replace(/(?<=\d),(?=\d{3}\b)/g, '');
+          const matchVal = noCommas.match(/([<>]=?)?\s*(-?[0-9]+(?:\.[0-9]+)?)/);
           if (!matchVal) {
             test.flag = 'NORMAL';
             return;
           }
-          const val = parseFloat(matchVal[1]);
+          const valOp = matchVal[1] || '';
+          const val = parseFloat(matchVal[2]);
 
           const rangeStr = (test.ref_range || '').replace(/[–—]/g, '-').trim();
           
           // Match min - max
-          const matchRange = rangeStr.match(/([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)/);
+          const matchRange = rangeStr.match(/(-?[0-9]+(?:\.[0-9]+)?)\s*-\s*(-?[0-9]+(?:\.[0-9]+)?)/);
           if (matchRange) {
             const min = parseFloat(matchRange[1]);
             const max = parseFloat(matchRange[2]);
-            if (val > max) test.flag = 'HIGH';
-            else if (val < min) test.flag = 'LOW';
+            if (val > max || (valOp === '>' && val >= max)) test.flag = 'HIGH';
+            else if (val < min || (valOp === '<' && val <= min)) test.flag = 'LOW';
             else test.flag = 'NORMAL';
             return;
           }
 
           // Match < max or <= max
-          const matchLt = rangeStr.match(/<[=\s]*([0-9]+(?:\.[0-9]+)?)/);
+          const matchLt = rangeStr.match(/(<[=]?)\s*([0-9]+(?:\.[0-9]+)?)/);
           if (matchLt) {
-            const max = parseFloat(matchLt[1]);
-            if (val > max) test.flag = 'HIGH';
+            const max = parseFloat(matchLt[2]);
+            const strictUpper = matchLt[1] === '<';
+            if (val > max || (strictUpper && val >= max) || (valOp === '>' && val >= max)) test.flag = 'HIGH';
             else test.flag = 'NORMAL';
             return;
           }
 
           // Match > min or >= min
-          const matchGt = rangeStr.match(/>[=\s]*([0-9]+(?:\.[0-9]+)?)/);
+          const matchGt = rangeStr.match(/(>[=]?)\s*([0-9]+(?:\.[0-9]+)?)/);
           if (matchGt) {
-            const min = parseFloat(matchGt[1]);
-            if (val < min) test.flag = 'LOW';
+            const min = parseFloat(matchGt[2]);
+            const strictLower = matchGt[1] === '>';
+            if (val < min || (strictLower && val <= min) || (valOp === '<' && val <= min)) test.flag = 'LOW';
             else test.flag = 'NORMAL';
             return;
           }
@@ -809,7 +839,12 @@
             } else if (resp.ok && contentType.includes('application/json')) {
               // Playwright not installed in environment (e.g. Vercel serverless)
               // Seamlessly fallback to high-fidelity browser print to PDF
-              const data = await resp.json();
+              const ct = resp.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) {
+              const txt = await resp.text();
+              throw new Error(`Unexpected server response (${resp.status}): ${txt.slice(0, 120)}`);
+            }
+            const data = await resp.json();
               if (data.fallback === 'client_print' && data.html) {
                 this.triggerClientPrintPdf(data.html, patientName);
               } else {
@@ -863,7 +898,7 @@
                 try {
                   if (iframe.parentNode) document.body.removeChild(iframe);
                 } catch (_) {}
-              }, 60000);
+              }, 15000);
             }, 600);
           } catch (err) {
             this.previewBrandedReport(true);
@@ -922,6 +957,11 @@
               body: JSON.stringify(payload)
             });
 
+            const ct = resp.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) {
+              const txt = await resp.text();
+              throw new Error(`Unexpected server response (${resp.status}): ${txt.slice(0, 120)}`);
+            }
             const data = await resp.json();
             if (resp.ok && data.status === 'success') {
               this.dbSaveResult = {
