@@ -50,11 +50,12 @@ def render_zylk_report_html(patient_data: dict) -> str:
     tests = patient_data.get("tests", [])
 
     from blood_tests_db import ensure_test_flag
-    gender = metadata.get("gender", "FEMALE")
+    gender = metadata.get("gender", "")
+    coll_hour = metadata.get("collection_hour")
     for t in tests:
-        ensure_test_flag(t, gender=gender)
+        ensure_test_flag(t, gender=gender, collection_hour=coll_hour)
 
-    flagged_tests = [t for t in tests if str(t.get("flag", "")).upper() in ["HIGH", "LOW"]]
+    flagged_tests = [t for t in tests if str(t.get("flag", "")).upper() in ["HIGH", "LOW", "ABNORMAL"]]
     tmap = {}
     for t in tests:
         param = t.get("parameter") or t.get("name") or ""

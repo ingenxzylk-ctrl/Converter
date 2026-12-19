@@ -6,20 +6,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_SUPABASE_URL = "https://kpjxzhclrcpmnoiiyarr.supabase.co"
-DEFAULT_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtwanh6aGNscmNwbW5vaWl5YXJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA2NzAxNzQsImV4cCI6MjEwNjI0NjE3NH0.JscjB_kfpbrrKhI77luLrq1Hqg-YhRoll8ijGVEYmgg"
-
-SUPABASE_URL = (os.getenv("SUPABASE_URL") or DEFAULT_SUPABASE_URL).strip('"\'')
-SUPABASE_KEY = (os.getenv("SUPABASE_KEY") or DEFAULT_SUPABASE_KEY).strip('"\'')
-
 _supabase_client: Optional[Client] = None
 
 def get_supabase() -> Optional[Client]:
-    """Initialize and return cached Supabase client singleton."""
+    """Initialize and return cached Supabase client singleton strictly from environment variables."""
     global _supabase_client
     if _supabase_client is None:
-        url = (os.getenv("SUPABASE_URL") or DEFAULT_SUPABASE_URL).strip('"\'')
-        key = (os.getenv("SUPABASE_KEY") or DEFAULT_SUPABASE_KEY).strip('"\'')
+        url = (os.getenv("SUPABASE_URL") or "").strip().strip('"\'')
+        key = (os.getenv("SUPABASE_KEY") or "").strip().strip('"\'')
         if url and key:
             try:
                 _supabase_client = create_client(url, key)
@@ -36,21 +30,27 @@ def save_report_to_supabase(data: Dict[str, Any]) -> Dict[str, Any]:
     """
     client = get_supabase()
     if not client:
-        return {"status": "error", "message": "Supabase client not configured (check .env file)."}
+        return {"status": "error", "message": "Supabase client not configured. Set SUPABASE_URL and SUPABASE_KEY environment variables."}
 
-    metadata = data.get("metadata", {})
-    tests = data.get("tests", [])
+    metadata = data.get("metadata") or {}
+    tests = data.get("tests") or []
+    if not isinstance(metadata, dict) or not isinstance(tests, list):
+        return {"status": "error", "message": "Invalid payload: metadata must be an object and tests must be a list."}
 
-    # 1. Determine Gender cleanly
+    # 1. Determine Gender cleanly (explicit metadata.gender takes priority over package title heuristic)
     raw_gender = (metadata.get("gender") or "").upper().strip()
     test_type = (metadata.get("test_type") or "").upper()
 
-    if "FEMALE" in raw_gender or "WOMEN" in test_type or "WOMAN" in test_type:
+    if raw_gender == "MALE":
+        gender = "MALE"
+    elif raw_gender == "FEMALE":
         gender = "FEMALE"
-    elif "MALE" in raw_gender or "MEN" in test_type:
+    elif re.search(r'\b(WOMEN|WOMENS|FEMALE|FEMALES)\b', test_type):
+        gender = "FEMALE"
+    elif re.search(r'\b(MEN|MENS|MALE|MALES)\b', test_type):
         gender = "MALE"
     else:
-        gender = "FEMALE"
+        return {"status": "error", "message": "Patient sex/gender is required before saving to Supabase."}
 
     # 2. Extract numeric age safely
     age_str = str(metadata.get("age_gender") or metadata.get("age") or "")

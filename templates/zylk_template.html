@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Medical Laboratory Report - {{ metadata.patient_name or 'KANAGAVALLI K' }}</title>
+  <title>Laboratory Report Summary - {{ metadata.patient_name or 'Patient' }}</title>
   <style>
     @page {
       size: A4 portrait;
@@ -25,8 +25,7 @@
     }
     .report-page {
       width: 210mm;
-      height: 297mm;
-      max-height: 297mm;
+      min-height: 297mm;
       margin: 0 auto;
       background: #ffffff;
       padding: 10mm 12mm 8mm 12mm;
@@ -35,7 +34,13 @@
       break-after: page;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
+    }
+    .report-page thead {
+      display: table-header-group;
+    }
+    .report-page tr {
+      page-break-inside: avoid;
+      break-inside: avoid;
     }
     @media screen {
       .report-page {
@@ -147,8 +152,10 @@
         page-break-after: always !important;
         break-after: page !important;
         width: 210mm !important;
-        height: 297mm !important;
-        max-height: 297mm !important;
+        min-height: 297mm !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
       }
     }
 
@@ -528,24 +535,24 @@
     <div class="top-header-banner">
       <div class="brand-left">Zylk Health</div>
       <div class="brand-right">
-        <div class="brand-right-title">MEDICAL LABORATORY REPORT</div>
-        <div class="brand-right-meta">{{ (metadata.patient_name or 'KANAGAVALLI K') | upper }} | Lab code: {{ metadata.lab_code or metadata.sample_id or '1509074825/FE254' }}</div>
+        <div class="brand-right-title">LABORATORY REPORT SUMMARY</div>
+        <div class="brand-right-meta">{{ (metadata.patient_name or 'PATIENT NOT PROVIDED') | upper }} | Lab code: {{ metadata.lab_code or metadata.sample_id or '—' }}</div>
       </div>
     </div>
 
     <!-- Title Area -->
     <div class="report-title-wrap">
-      <h1 class="main-title">Laboratory Report</h1>
-      <p class="main-subtitle">Summary of results that need attention, followed by the complete results.</p>
+      <h1 class="main-title">Laboratory Report Summary</h1>
+      <p class="main-subtitle">Reformatted summary of results extracted from the source laboratory report{% if metadata.source_lab %} ({{ metadata.source_lab }}){% endif %}.</p>
     </div>
 
-    <!-- Patient Demographics & Hero Photo Grid -->
+    <!-- Patient Demographics & Brand Card Grid -->
     <div class="patient-card-grid">
       <div class="patient-box-card">
         <div class="card-row">
           <div class="card-col">
             <span class="card-label">PATIENT NAME</span>
-            <span class="card-val">{{ (metadata.patient_name or 'KANAGAVALLI K') | upper }}</span>
+            <span class="card-val">{{ (metadata.patient_name or '—') | upper }}</span>
           </div>
           <div class="card-col">
             <span class="card-label">TEST PACKAGE</span>
@@ -555,7 +562,7 @@
             {% elif 'MENS' in raw_test or 'MEN ' in raw_test or 'MALE' in raw_test %}
               <span class="card-val">MENS HAIRFALL SCREENING ADVANCED</span>
             {% else %}
-              <span class="card-val">{{ (metadata.test_type or 'MENS HAIRFALL SCREENING ADVANCED') | replace('SERUM:', '') | replace('EDTA:', '') | replace('JAANCH - ', '') | replace('Jaanch - ', '') | trim | upper }}</span>
+              <span class="card-val">{{ (metadata.test_type or '—') | replace('SERUM:', '') | replace('EDTA:', '') | replace('JAANCH - ', '') | replace('Jaanch - ', '') | trim | upper }}</span>
             {% endif %}
           </div>
         </div>
@@ -563,22 +570,22 @@
         <div class="card-row">
           <div class="card-col">
             <span class="card-label">SAMPLE DATE</span>
-            <span class="card-val">{{ metadata.collection_date or '15 Sep 2026' }}</span>
+            <span class="card-val">{{ metadata.collection_date or '—' }}</span>
           </div>
           <div class="card-col">
             <span class="card-label">REPORT DATE</span>
-            <span class="card-val">{{ metadata.report_date or '15 Sep 2026' }}</span>
+            <span class="card-val">{{ metadata.report_date or '—' }}</span>
           </div>
         </div>
 
         <div class="card-row">
           <div class="card-col">
-            <span class="card-label">PHONE NUMBER</span>
-            <span class="card-val">{{ metadata.phone or '+91 9894377521' }}</span>
+            <span class="card-label">CONTACT NUMBER</span>
+            <span class="card-val">{{ metadata.phone or '—' }}</span>
           </div>
           <div class="card-col">
             <span class="card-label">REPORT ID / LAB CODE</span>
-            <span class="card-val">{{ metadata.lab_code or metadata.sample_id or '1509074825/FE254' }}</span>
+            <span class="card-val">{{ metadata.lab_code or metadata.sample_id or '—' }}</span>
           </div>
         </div>
 
@@ -588,47 +595,48 @@
             <span class="card-val">{{ metadata.specimen if (metadata.specimen and 'Serum; whole blood' not in metadata.specimen) else 'Blood Test' }}</span>
           </div>
           <div class="card-col">
-            <span class="card-label">STATUS</span>
-            <span class="card-val card-val-status">Final &ndash; Verified</span>
+            <span class="card-label">DOCUMENT TYPE</span>
+            <span class="card-val card-val-status">Reformatted Summary</span>
           </div>
         </div>
 
         <div class="card-row">
           <div class="card-col">
-            <span class="card-label">AGE</span>
-            <span class="card-val">{{ metadata.age_gender or '21' }}</span>
+            <span class="card-label">AGE / SEX</span>
+            <span class="card-val">{{ metadata.age_gender or '—' }}{% if metadata.gender %} / {{ metadata.gender }}{% endif %}</span>
           </div>
           <div class="card-col">
             <span class="card-label">PINCODE</span>
-            <span class="card-val">{{ metadata.pincode or '627007' }}</span>
+            <span class="card-val">{{ metadata.pincode or '—' }}</span>
           </div>
         </div>
 
         <div class="card-row card-row-last">
           <div class="card-col" style="flex: 1;">
-            <span class="card-label">ADDRESS</span>
-            <span class="card-val">{{ metadata.address or 'INGENX LABS Pvt Ltd., P18, Shifa Golden City, Tirunelveli. - 627007' }}</span>
+            <span class="card-label">ADDRESS / COLLECTION CENTER</span>
+            <span class="card-val">{{ metadata.address or '—' }}</span>
           </div>
         </div>
       </div>
 
-      <div class="cover-hero-wrap">
-        {% set _test_up = (metadata.test_type or '') | upper %}
-        {% set _ag_up = (metadata.age_gender or '') | upper %}
-        {% set _is_female = (metadata.gender == 'FEMALE') or ('WOMEN' in _test_up) or ('FEMALE' in _test_up) or ('/F' in _ag_up) or ('FEMALE' in _ag_up) %}
-        {% set _is_male = not _is_female and ((metadata.gender == 'MALE') or ('MENS' in _test_up) or ('MALE' in _test_up) or ('/M' in _ag_up) or (' M' in _ag_up)) %}
-        {% if _is_male %}
-          <img src="/static/images/male_hero.png" alt="Patient" class="cover-hero-img">
-        {% else %}
-          <img src="/static/images/female_hero.png" alt="Patient" class="cover-hero-img">
-        {% endif %}
+      <div class="cover-hero-wrap" style="padding: 12px; flex-direction: column; text-align: center; color: #ffffff;">
+        <div style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">Zylk</div>
+        <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #99f6e4; margin-bottom: 8px;">Health Summary</div>
+        <div style="border-top: 1px solid rgba(153,246,228,0.35); width: 70%; margin: 4px auto 8px auto;"></div>
+        <div style="font-size: 7.5px; line-height: 1.35; color: #e2e8f0;">
+          {% if metadata.source_lab %}
+            Source Lab:<br><strong style="color: #ffffff;">{{ metadata.source_lab }}</strong>
+          {% else %}
+            Source:<br><strong style="color: #ffffff;">Third-Party Lab Report</strong>
+          {% endif %}
+        </div>
       </div>
     </div>
 
     <!-- Tier 1: Results Needing Attention (Continuous on Page 1) -->
     <div class="section-title-wrap">
       <h2 class="section-title">Results Needing Attention</h2>
-      <p class="section-note"><span style="color: #dc2626; font-weight: 700;">Bold red rows = needs prompt clinical review.</span> All values are shown exactly as reported by the laboratory.</p>
+      <p class="section-note"><span style="color: #dc2626; font-weight: 700;">Bold red rows = outside reference interval or abnormal qualitative result.</span> Refer to the original signed laboratory report for clinical decisions.</p>
     </div>
 
     <table class="report-table">
@@ -655,34 +663,19 @@
           </tr>
           {% endfor %}
         {% else %}
-          <!-- Default sample 19 flagged parameters fallback -->
-          <tr><td style="font-weight: 700; color: #475569;">Thyroid</td><td style="font-weight: 700; color: #0f172a;">TSH - Ultrasensitive</td><td style="text-align: center;" class="val-red">21.747</td><td style="text-align: center;" class="val-red">High</td><td>µIU/mL</td><td style="font-weight: 600; color: #0369a1;">0.35 - 4.94</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Vitamins</td><td style="font-weight: 700; color: #0f172a;">25-OH Vitamin D (Total)</td><td style="text-align: center;" class="val-red">11.4</td><td style="text-align: center;" class="val-red">Low</td><td>ng/mL</td><td style="font-weight: 600; color: #0369a1;">30 - 100</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Iron Deficiency</td><td style="font-weight: 700; color: #0f172a;">Iron</td><td style="text-align: center;" class="val-red">28.2</td><td style="text-align: center;" class="val-red">Low</td><td>µg/dL</td><td style="font-weight: 600; color: #0369a1;">37 - 165</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Iron Deficiency</td><td style="font-weight: 700; color: #0f172a;">% Transferrin Saturation</td><td style="text-align: center;" class="val-red">5.88</td><td style="text-align: center;" class="val-red">Low</td><td>%</td><td style="font-weight: 600; color: #0369a1;">13 - 45</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Iron Deficiency</td><td style="font-weight: 700; color: #0f172a;">Unsat. Iron-Binding Capacity (UIBC)</td><td style="text-align: center;" class="val-red">451.8</td><td style="text-align: center;" class="val-red">High</td><td>µg/dL</td><td style="font-weight: 600; color: #0369a1;">162 - 368</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Infertility</td><td style="font-weight: 700; color: #0f172a;">Prolactin (PRL)</td><td style="text-align: center;" class="val-red">54.8</td><td style="text-align: center;" class="val-red">High</td><td>ng/mL</td><td style="font-weight: 600; color: #0369a1;">4.79 - 23.3</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Arthritis</td><td style="font-weight: 700; color: #0f172a;">Phosphorous</td><td style="text-align: center;" class="val-red">10.27</td><td style="text-align: center;" class="val-red">High</td><td>mg/dL</td><td style="font-weight: 600; color: #0369a1;">2.4 - 5.1</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Metabolic</td><td style="font-weight: 700; color: #0f172a;">Magnesium</td><td style="text-align: center;" class="val-red">2.61</td><td style="text-align: center;" class="val-red">High</td><td>mg/dL</td><td style="font-weight: 600; color: #0369a1;">1.9 - 2.5</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Hemoglobin</td><td style="text-align: center;" class="val-red">9.7</td><td style="text-align: center;" class="val-red">Low</td><td>g/dL</td><td style="font-weight: 600; color: #0369a1;">12.0 - 15.0</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Total RBC</td><td style="text-align: center;" class="val-red">4.87</td><td style="text-align: center;" class="val-red">High</td><td>X 10^6/µL</td><td style="font-weight: 600; color: #0369a1;">3.8 - 4.8</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Mean Corpuscular Volume (MCV)</td><td style="text-align: center;" class="val-red">79.5</td><td style="text-align: center;" class="val-red">Low</td><td>fL</td><td style="font-weight: 600; color: #0369a1;">83.0 - 101.0</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Mean Corpuscular Hemoglobin (MCH)</td><td style="text-align: center;" class="val-red">19.9</td><td style="text-align: center;" class="val-red">Low</td><td>pg</td><td style="font-weight: 600; color: #0369a1;">27.0 - 32.0</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Mean Corp. Hemo. Conc (MCHC)</td><td style="text-align: center;" class="val-red">25.1</td><td style="text-align: center;" class="val-red">Low</td><td>g/dL</td><td style="font-weight: 600; color: #0369a1;">31.5 - 34.5</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Red Cell Distribution Width - SD (RDW-SD)</td><td style="text-align: center;" class="val-red">60.5</td><td style="text-align: center;" class="val-red">High</td><td>fL</td><td style="font-weight: 600; color: #0369a1;">39.0 - 46.0</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Complete Hemogram</td><td style="font-weight: 700; color: #0f172a;">Red Cell Distribution Width (RDW - CV)</td><td style="text-align: center;" class="val-red">21.4</td><td style="text-align: center;" class="val-red">High</td><td>%</td><td style="font-weight: 600; color: #0369a1;">11.6 - 14.0</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Differential Leucocyte</td><td style="font-weight: 700; color: #0f172a;">Eosinophils</td><td style="text-align: center;" class="val-red">6.7</td><td style="text-align: center;" class="val-red">High</td><td>%</td><td style="font-weight: 600; color: #0369a1;">1 - 6</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Absolute Leucocyte</td><td style="font-weight: 700; color: #0f172a;">Eosinophils - Absolute Count</td><td style="text-align: center;" class="val-red">0.56</td><td style="text-align: center;" class="val-red">High</td><td>X 10³ / µL</td><td style="font-weight: 600; color: #0369a1;">0.02 - 0.5</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Platelet Count & Indices</td><td style="font-weight: 700; color: #0f172a;">Platelet Distribution Width (PDW)</td><td style="text-align: center;" class="val-red">9.4</td><td style="text-align: center;" class="val-red">Low</td><td>fL</td><td style="font-weight: 600; color: #0369a1;">9.6 - 15.2</td></tr>
-          <tr><td style="font-weight: 700; color: #475569;">Platelet Count & Indices</td><td style="font-weight: 700; color: #0f172a;">Platelet to Large Cell Ratio (PLCR)</td><td style="text-align: center;" class="val-red">17.9</td><td style="text-align: center;" class="val-red">Low</td><td>%</td><td style="font-weight: 600; color: #0369a1;">19.7 - 42.4</td></tr>
+          <tr>
+            <td colspan="6" style="text-align: center; padding: 12px; color: #059669; font-weight: 700;">
+              All tested parameters are within the provided laboratory reference intervals.
+            </td>
+          </tr>
         {% endif %}
       </tbody>
     </table>
 
     <!-- Footer -->
     <div class="page-footer">
-      <div class="footer-accreditation-line">All tests are performed at an NABL-accredited, ISO 9001-certified and CAP-accredited medical laboratory.</div>
-      <div class="footer-highlight">The result are reviewed and Verified by an MD pathologist.</div>
+      <div class="footer-accreditation-line">Reformatted summary prepared from the source laboratory report{% if metadata.source_lab %} ({{ metadata.source_lab }}){% endif %}{% if metadata.pathologists %} &bull; Source Pathologist(s): {{ metadata.pathologists | join(', ') }}{% endif %}.</div>
+      <div class="footer-highlight">Please refer to the original signed report for official accreditation, pathologist signatures, and QR verification.</div>
       <div class="footer-meta-row">
         <span>Page 1 of 4</span>
       </div>
@@ -798,14 +791,16 @@
     </div>
 
     <!-- Clinical Smear Notes -->
+    {% if metadata.clinical_notes %}
     <div class="notes-box">
-      <strong>REMARKS / CLINICAL NOTES:</strong> {{ metadata.clinical_notes or ('Alert!!! Predominantly normocytic normochromic with ovalocytes. Platelets: Appear adequate in smear.' if is_male else 'Alert!!! RBCs: Marked anisocytosis, moderate poikilocytosis. Predominantly normocytic normochromic with microcytes & ovalocytes. Platelets: Appear adequate in smear.') }}
+      <strong>REMARKS / CLINICAL NOTES:</strong> {{ metadata.clinical_notes }}
     </div>
+    {% endif %}
 
     <!-- Footer -->
     <div class="page-footer">
-      <div class="footer-accreditation-line">All tests are performed at an NABL-accredited, ISO 9001-certified and CAP-accredited medical laboratory.</div>
-      <div class="footer-highlight">The result are reviewed and Verified by an MD pathologist.</div>
+      <div class="footer-accreditation-line">Reformatted summary prepared from the source laboratory report{% if metadata.source_lab %} ({{ metadata.source_lab }}){% endif %}{% if metadata.pathologists %} &bull; Source Pathologist(s): {{ metadata.pathologists | join(', ') }}{% endif %}.</div>
+      <div class="footer-highlight">Please refer to the original signed report for official accreditation, pathologist signatures, and QR verification.</div>
       <div class="footer-meta-row">
         <span>Page 2 of 4</span>
       </div>
@@ -846,7 +841,7 @@
           <td style="text-align: center; color: #64748b;">{{ loop.index }}</td>
           <td style="font-weight: 700; color: #334155;">{{ test.category }}</td>
           <td style="font-weight: 700; color: #0f172a;">{{ test.parameter }}</td>
-          <td style="text-align: center;" class="{% if (test.flag|upper) in ['HIGH', 'LOW'] %}val-red{% else %}font-weight: 600;{% endif %}">{{ test.value }}</td>
+          <td style="text-align: center;" class="{% if (test.flag|upper) in ['HIGH', 'LOW', 'ABNORMAL'] %}val-red{% else %}val-normal{% endif %}">{{ test.value }}</td>
           <td>{{ test.unit or '-' }}</td>
           <td style="font-weight: 600; color: #0284c7;">{{ test.ref_range }}</td>
         </tr>
@@ -856,8 +851,8 @@
 
     <!-- Footer -->
     <div class="page-footer">
-      <div class="footer-accreditation-line">All tests are performed at an NABL-accredited, ISO 9001-certified and CAP-accredited medical laboratory.</div>
-      <div class="footer-highlight">The result are reviewed and Verified by an MD pathologist.</div>
+      <div class="footer-accreditation-line">Reformatted summary prepared from the source laboratory report{% if metadata.source_lab %} ({{ metadata.source_lab }}){% endif %}{% if metadata.pathologists %} &bull; Source Pathologist(s): {{ metadata.pathologists | join(', ') }}{% endif %}.</div>
+      <div class="footer-highlight">Please refer to the original signed report for official accreditation, pathologist signatures, and QR verification.</div>
       <div class="footer-meta-row">
         <span>Page 3 of 4</span>
       </div>
@@ -898,8 +893,8 @@
 
     <!-- Footer -->
     <div class="page-footer">
-      <div class="footer-accreditation-line">All tests are performed at an NABL-accredited, ISO 9001-certified and CAP-accredited medical laboratory.</div>
-      <div class="footer-highlight">The result are reviewed and Verified by an MD pathologist.</div>
+      <div class="footer-accreditation-line">Reformatted summary prepared from the source laboratory report{% if metadata.source_lab %} ({{ metadata.source_lab }}){% endif %}{% if metadata.pathologists %} &bull; Source Pathologist(s): {{ metadata.pathologists | join(', ') }}{% endif %}.</div>
+      <div class="footer-highlight">Please refer to the original signed report for official accreditation, pathologist signatures, and QR verification.</div>
       <div class="footer-meta-row">
         <span>Page 4 of 4</span>
       </div>

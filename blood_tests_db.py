@@ -30,7 +30,7 @@ BLOOD_TESTS_REGISTRY: List[Dict[str, Any]] = [
         "method": "E.C.L.I.A"
     },
     {
-        "category": "INFERTILITY",
+        "category": "HORMONES & ENDOCRINE",
         "name": "SEX HORMONE BINDING GLOBULIN (SHBG)",
         "aliases": ["shbg", "sex hormone binding globulin"],
         "unit": "nmol/L",
@@ -98,7 +98,7 @@ BLOOD_TESTS_REGISTRY: List[Dict[str, Any]] = [
         "method": "C.L.I.A"
     },
     {
-        "category": "MALE ANDROGEN & STEROID HORMONES",
+        "category": "HORMONES & ANDROGENS",
         "name": "DIHYDROTESTOSTERONE (DHT)",
         "aliases": ["dihydrotestosterone", "dht", "dihydrotestosterone (dht)", "serum dht"],
         "unit": "pg/mL",
@@ -167,9 +167,9 @@ BLOOD_TESTS_REGISTRY: List[Dict[str, Any]] = [
         "method": "E.C.L.I.A"
     },
 
-    # 4. CARDIAC RISK MARKERS
+    # 4. INFLAMMATION MARKERS
     {
-        "category": "CARDIAC RISK MARKERS",
+        "category": "INFLAMMATION MARKERS",
         "name": "C-REACTIVE PROTEIN (CRP)",
         "aliases": ["c-reactive protein", "crp", "hs-crp"],
         "unit": "mg/L",
@@ -197,7 +197,7 @@ BLOOD_TESTS_REGISTRY: List[Dict[str, Any]] = [
         "method": "C.M.I.A"
     },
     {
-        "category": "ARTHRITIS",
+        "category": "BONE & MINERAL METABOLISM",
         "name": "PHOSPHOROUS",
         "aliases": ["phosphorous", "phosphorus", "serum phosphorus", "phosphate"],
         "unit": "mg/dL",
@@ -348,9 +348,9 @@ BLOOD_TESTS_REGISTRY: List[Dict[str, Any]] = [
         "method": "FLOCCULATION"
     },
 
-    # 10. RENAL
+    # 10. BONE & MINERAL METABOLISM
     {
-        "category": "RENAL",
+        "category": "BONE & MINERAL METABOLISM",
         "name": "CALCIUM",
         "aliases": ["calcium", "serum calcium", "ca"],
         "unit": "mg/dL",
@@ -856,50 +856,107 @@ def get_gender_specific_range(entry: Dict[str, Any], gender: str = "FEMALE") -> 
         )
 
 
-def determine_flag_gender(value_str: Any, min_val: Optional[float] = None, max_val: Optional[float] = None, is_phase_dependent: bool = False, ref_range_str: Optional[str] = None) -> str:
+def determine_flag_gender(
+    value_str: Any,
+    min_val: Optional[float] = None,
+    max_val: Optional[float] = None,
+    is_phase_dependent: bool = False,
+    ref_range_str: Optional[str] = None,
+    collection_hour: Optional[int] = None
+) -> str:
     if value_str is None:
         return "NORMAL"
 
     val_clean = str(value_str).strip()
-    match_val = re.search(r'([0-9]+(?:\.[0-9]+)?)', val_clean)
+    if not val_clean or val_clean in ["—", "-", "None", "N/A"]:
+        return "NORMAL"
+
+    val_upper = val_clean.upper()
+    ref_upper = str(ref_range_str or "").upper()
+
+    # 1. Qualitative / text-based results (e.g., VDRL REACTIVE, ANA POSITIVE)
+    if re.search(r'\b(?:NON[\-\s]?REACTIVE|NEGATIVE|ABSENT|NOT\s+DETECTED)\b', val_upper):
+        return "NORMAL"
+    if re.search(r'\b(?:WEAKLY\s+POSITIVE|REACTIVE|POSITIVE|EQUIVOCAL|BORDERLINE|DETECTED|PRESENT)\b', val_upper):
+        return "ABNORMAL"
+
+    # 2. Numeric parsing: preserve leading minus sign and strip thousands commas (e.g., "11,800" -> 11800.0)
+    val_no_commas = re.sub(r'(?<=\d),(?=\d{3}\b)', '', val_clean)
+    match_val = re.search(r'([<>]=?)?\s*(-?[0-9]+(?:\.[0-9]+)?)', val_no_commas)
     if not match_val:
         return "NORMAL"
 
+    val_op = match_val.group(1) or ""
     try:
-        val = float(match_val.group(1))
+        val = float(match_val.group(2))
     except ValueError:
         return "NORMAL"
 
-    # If min_val or max_val is missing, attempt to extract bounds from ref_range_str
-    if (min_val is None or max_val is None) and ref_range_str:
-        range_clean = str(ref_range_str).replace("–", "-").replace("—", "-")
-        m_range = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
+    strict_upper = False
+    strict_lower = False
+
+    range_clean = str(ref_range_str or "").replace("–", "-").replace("—", "-")
+
+    # 3. Cortisol / AM-PM time-dependent compound range handling
+    if ("AM" in ref_upper and "PM" in ref_upper) or ("A.M." in ref_upper and "P.M." in ref_upper):
+        am_m = re.search(r'(?:AM|A\.M\.)[^:]*[:\-]\s*([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', range_clean, re.I)
+        pm_m = re.search(r'(?:PM|P\.M\.)[^:]*[:\-]\s*(?:([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)|(<[=\s]*)([0-9]+(?:\.[0-9]+)?))', range_clean, re.I)
+        if am_m and pm_m:
+            am_lo, am_hi = float(am_m.group(1)), float(am_m.group(2))
+            if pm_m.group(1) and pm_m.group(2):
+                pm_lo, pm_hi = float(pm_m.group(1)), float(pm_m.group(2))
+            else:
+                pm_lo, pm_hi = 0.0, float(pm_m.group(4))
+            if collection_hour is not None:
+                if 4 <= collection_hour < 12:
+                    min_val, max_val = am_lo, am_hi
+                elif 12 <= collection_hour <= 23:
+                    min_val, max_val = pm_lo, pm_hi
+            else:
+                # Without collection time, use the combined plausible window so we don't emit false flags
+                min_val, max_val = min(am_lo, pm_lo), max(am_hi, pm_hi)
+
+    # 4. Extract bounds from ref_range_str if not explicitly provided
+    if (min_val is None or max_val is None) and range_clean:
+        m_range = re.search(r'(-?[0-9]+(?:\.[0-9]+)?)\s*-\s*(-?[0-9]+(?:\.[0-9]+)?)', range_clean)
         if m_range:
             if min_val is None:
                 min_val = float(m_range.group(1))
             if max_val is None:
                 max_val = float(m_range.group(2))
         else:
-            m_lt = re.search(r'<\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
+            m_lt = re.search(r'(<[=]?)\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
             if m_lt and max_val is None:
-                max_val = float(m_lt.group(1))
-            m_gt = re.search(r'>\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
+                max_val = float(m_lt.group(2))
+                strict_upper = (m_lt.group(1) == "<")
+            m_gt = re.search(r'(>[=]?)\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
             if m_gt and min_val is None:
-                min_val = float(m_gt.group(1))
+                min_val = float(m_gt.group(2))
+                strict_lower = (m_gt.group(1) == ">")
+
+    # Ensure strict operator detection even when max_val / min_val were passed explicitly
+    if range_clean and min_val is None and max_val is not None and not strict_upper:
+        m_lt = re.search(r'(<[=]?)\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
+        if m_lt and float(m_lt.group(2)) == max_val and m_lt.group(1) == "<":
+            strict_upper = True
+    if range_clean and max_val is None and min_val is not None and not strict_lower:
+        m_gt = re.search(r'(>[=]?)\s*([0-9]+(?:\.[0-9]+)?)', range_clean)
+        if m_gt and float(m_gt.group(2)) == min_val and m_gt.group(1) == ">":
+            strict_lower = True
 
     if max_val is not None:
-        if val > max_val or (val_clean.startswith(">") and not val_clean.startswith(">=") and val >= max_val):
+        if val > max_val or (strict_upper and val >= max_val) or (val_op == ">" and val >= max_val):
             return "HIGH"
     if min_val is not None:
-        if val < min_val or (val_clean.startswith("<") and not val_clean.startswith("<=") and val <= min_val):
+        if val < min_val or (strict_lower and val <= min_val) or (val_op == "<" and val <= min_val):
             return "LOW"
 
     return "NORMAL"
 
 
-def ensure_test_flag(test: Dict[str, Any], gender: str = "FEMALE") -> Dict[str, Any]:
+def ensure_test_flag(test: Dict[str, Any], gender: str = "FEMALE", collection_hour: Optional[int] = None) -> Dict[str, Any]:
     """
-    Guarantees that test has an accurate 'flag' ('HIGH', 'LOW', 'NORMAL')
+    Guarantees that test has an accurate 'flag' ('HIGH', 'LOW', 'ABNORMAL', 'NORMAL')
     recalculated from its observed value and biological reference interval.
     """
     val = test.get("value")
@@ -931,7 +988,7 @@ def ensure_test_flag(test: Dict[str, Any], gender: str = "FEMALE") -> Dict[str, 
     max_val = test.get("max_val")
     is_phase = test.get("is_phase_dependent", False)
 
-    flag = determine_flag_gender(val, min_val, max_val, is_phase, ref_range_str=ref_range)
+    flag = determine_flag_gender(val, min_val, max_val, is_phase, ref_range_str=ref_range, collection_hour=collection_hour)
     test["flag"] = flag
     return test
 

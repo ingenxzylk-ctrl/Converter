@@ -78,24 +78,31 @@ def extract_barcodes_and_identifiers(text: str) -> Tuple[str, List[str], List[st
     return primary_id, unique_vials, unique_sources
 
 
+KNOWN_LAB_PHONES = {"9870666333", "02267123400", "02230900000", "67123400", "30900000"}
+
+
 def extract_patient_metadata(text: str) -> Dict[str, Any]:
     metadata: Dict[str, Any] = {
         "patient_name": "",
         "age_gender": "",
-        "gender": "FEMALE",
+        "gender": "",
         "sample_id": "",
         "barcodes": [],
         "source_codes": [],
         "referred_by": "",
         "collection_date": "",
+        "collection_hour": None,
         "report_date": "",
         "specimen": "Blood Test",
-        "phone": "+91 98765 43210",
-        "dob": "14-Aug-2005",
-        "address": "INGENX LABS Pvt Ltd., P18, Shifa Golden City, Tirunelveli",
-        "pincode": "627007",
-        "test_type": "Women Hairfall Screening Advanced",
-        "lab_code": ""
+        "phone": "",
+        "dob": "",
+        "address": "",
+        "pincode": "",
+        "test_type": "",
+        "lab_code": "",
+        "source_lab": "",
+        "pathologists": [],
+        "clinical_notes": ""
     }
 
     if not text:
@@ -164,7 +171,7 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
         elif primary_id:
             metadata["lab_code"] = primary_id
         else:
-            metadata["lab_code"] = "1509074825/FE254"
+            metadata["lab_code"] = ""
 
     # 4. Referred By / Doctor
     doctor_patterns = [
@@ -210,17 +217,42 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
         if "HAIRFALL" in test_pkg_upper or "JAANCH" in test_pkg_upper:
             metadata["test_type"] = "Women Hairfall Screening Advanced"
 
-    # 6. Customer Mobile / Phone
-    phone_match = re.search(r'(?:Mobile|Phone|Contact)\s*(?:No\.?)?\s*[:\-]?\s*([0-9]{10,12})', text, re.IGNORECASE)
-    if phone_match:
-        metadata["phone"] = "+91 " + phone_match.group(1)[-10:]
+    # 6. Customer Mobile / Phone (exclude known lab customer-care support numbers)
+    for phone_m in re.finditer(r'(?:Customer\s*Mobile|Mobile|Phone|Contact)\s*(?:No\.?)?\s*[:\-]?\s*([0-9]{10,12})', text, re.IGNORECASE):
+        digits = phone_m.group(1)[-10:]
+        if digits not in KNOWN_LAB_PHONES:
+            metadata["phone"] = "+91 " + digits
+            break
 
-    # 7. Dates
-    coll_match = re.search(r'(?:Sample\s*Collected\s*(?:on\s*)?(?:\(SCT\))?|Collected\s*on|Collection\s*Date|Sample\s*Date|SCT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})', text, re.IGNORECASE)
+    # 6b. Source laboratory attribution & MD pathologist names (for traceability)
+    if re.search(r'\bThyrocare\b', text, re.IGNORECASE):
+        metadata["source_lab"] = "Thyrocare Technologies Limited"
+    elif re.search(r'\bDr\.?\s*Lal\s*PathLabs\b', text, re.IGNORECASE):
+        metadata["source_lab"] = "Dr. Lal PathLabs"
+    elif re.search(r'\bMetropolis\b', text, re.IGNORECASE):
+        metadata["source_lab"] = "Metropolis Healthcare"
+    elif re.search(r'\bSRL\s*Diagnostics\b|\bAgilus\b', text, re.IGNORECASE):
+        metadata["source_lab"] = "Agilus / SRL Diagnostics"
+
+    path_matches = re.findall(r'(Dr\.?\s+[A-Za-z][A-Za-z\.\s]{2,35}?(?:MD\s*Path|M\.?D\.?\s*Path))(?:\s*(?:Reg\s*[:\-]?\s*[A-Za-z0-9\/]+))?', text, re.IGNORECASE)
+    if path_matches:
+        unique_paths = list(dict.fromkeys(re.sub(r'\s+', ' ', p).strip() for p in path_matches))
+        metadata["pathologists"] = unique_paths[:4]
+
+    # 7. Dates & Collection Time (for AM/PM Cortisol evaluation)
+    coll_match = re.search(r'(?:Sample\s*Collected\s*(?:on\s*)?(?:\(SCT\))?|Collected\s*on|Collection\s*Date|Sample\s*Date|SCT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})(?:\s+([0-9]{1,2}):([0-9]{2})(?:\s*(AM|PM))?)?', text, re.IGNORECASE)
     if not coll_match:
-        coll_match = re.search(r'(?:Collected|Collection\s*Date)\s*[:\-]?\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})', text, re.IGNORECASE)
+        coll_match = re.search(r'(?:Collected|Collection\s*Date)\s*[:\-]?\s*([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})(?:\s+([0-9]{1,2}):([0-9]{2})(?:\s*(AM|PM))?)?', text, re.IGNORECASE)
     if coll_match:
         metadata["collection_date"] = coll_match.group(1).strip()
+        if coll_match.group(2):
+            hr = int(coll_match.group(2))
+            ampm = (coll_match.group(4) or "").upper()
+            if ampm == "PM" and hr < 12:
+                hr += 12
+            elif ampm == "AM" and hr == 12:
+                hr = 0
+            metadata["collection_hour"] = hr
 
     rep_match = re.search(r'(?:Report\s*Released\s*(?:on\s*)?(?:\(RRT\))?|Reported\s*on|Report\s*Date|RRT)\s*[:\-]?\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4})', text, re.IGNORECASE)
     if not rep_match:
@@ -284,9 +316,6 @@ def extract_patient_metadata(text: str) -> Dict[str, Any]:
             elif not raw_note.endswith('.'):
                 raw_note += '.'
             metadata["clinical_notes"] = raw_note
-    if not metadata.get("clinical_notes"):
-        metadata["clinical_notes"] = "Alert!!! Predominantly normocytic normochromic with ovalocytes. Platelets: Appear adequate in smear."
-
     return metadata
 
 
@@ -554,8 +583,14 @@ def extract_vector_table_records(
 
         if test_match and test_match["name"] not in found_tests:
             val = None
-            if "NON REACTIVE" in value_raw.upper() or "NEGATIVE" in value_raw.upper():
+            if "NON REACTIVE" in value_raw.upper():
                 val = "NON REACTIVE"
+            elif "NEGATIVE" in value_raw.upper():
+                val = "NEGATIVE"
+            elif "REACTIVE" in value_raw.upper():
+                val = "REACTIVE"
+            elif "POSITIVE" in value_raw.upper():
+                val = "POSITIVE"
             else:
                 val = _extract_value_token(value_raw, test_match["name"])
                 if val is None and i + 1 < len(sorted_y):
@@ -849,11 +884,13 @@ def parse_text_lines_for_tests(text_lines: List[str], gender: str = "FEMALE") ->
     return metadata, found_tests
 
 
-def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
+def process_single_file(file_path: str, uploads_dir: str, preview_url_prefix: str = "/uploads") -> Dict[str, Any]:
     path = Path(file_path)
     suffix = path.suffix.lower()
     preview_images: List[str] = []
+    warnings: List[str] = []
     os.makedirs(uploads_dir, exist_ok=True)
+    full_text = ""
 
     metadata: Dict[str, Any] = {
         "patient_name": "",
@@ -864,23 +901,29 @@ def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
         "source_codes": [],
         "referred_by": "",
         "collection_date": "",
-        "report_date": ""
+        "collection_hour": None,
+        "report_date": "",
+        "source_lab": "",
+        "pathologists": []
     }
     found_tests: Dict[str, Dict[str, Any]] = {}
 
     if suffix == ".pdf":
         pdf = pdfium.PdfDocument(file_path)
-        for page_idx in range(min(len(pdf), 25)):
+        total_pages = len(pdf)
+        max_pages = 25
+        if total_pages > max_pages:
+            warnings.append(f"PDF has {total_pages} pages; only the first {max_pages} pages were rendered/OCR'd.")
+        for page_idx in range(min(total_pages, max_pages)):
             page = pdf[page_idx]
             pil_image = page.render(scale=2.0).to_pil()
             safe_stem = re.sub(r'[^a-zA-Z0-9_\-]', '_', path.stem)
             img_filename = f"{safe_stem}_page_{page_idx + 1}.png"
             img_path = os.path.join(uploads_dir, img_filename)
             pil_image.save(img_path)
-            preview_images.append(f"/uploads/{img_filename}")
+            preview_images.append(f"{preview_url_prefix.rstrip('/')}/{img_filename}")
 
         # 1. High-precision coordinate vector extraction across digital pages
-        full_text = ""
         with pdfplumber.open(file_path) as plumber_pdf:
             page_texts = []
             for page in plumber_pdf.pages:
@@ -918,8 +961,11 @@ def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
         # 3. Fallback to RapidOCR with horizontal bounding-box clustering for scanned/image PDFs
         if len(found_tests) < 10:
             ocr = get_ocr_engine()
-            if ocr is not None:
-                for page_idx in range(min(len(pdf), 25)):
+            if ocr is None:
+                if len(found_tests) == 0:
+                    warnings.append("OCR engine (RapidOCR) is not available in this environment for scanned/image PDFs.")
+            else:
+                for page_idx in range(min(total_pages, max_pages)):
                     safe_stem = re.sub(r'[^a-zA-Z0-9_\-]', '_', path.stem)
                     img_path = os.path.join(uploads_dir, f"{safe_stem}_page_{page_idx + 1}.png")
                     ocr_out = ocr(img_path)
@@ -938,9 +984,11 @@ def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
 
     elif suffix in [".png", ".jpg", ".jpeg", ".webp"]:
         safe_name = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', path.name)
-        preview_images.append(f"/uploads/{safe_name}")
+        preview_images.append(f"{preview_url_prefix.rstrip('/')}/{safe_name}")
         ocr = get_ocr_engine()
-        if ocr is not None:
+        if ocr is None:
+            warnings.append("OCR engine (RapidOCR) is not available in this environment for image uploads.")
+        else:
             ocr_out = ocr(file_path)
             meta_ocr, tests_ocr = extract_ocr_clustered_table_records(ocr_out)
             metadata = meta_ocr
@@ -949,14 +997,20 @@ def process_single_file(file_path: str, uploads_dir: str) -> Dict[str, Any]:
     return {
         "metadata": metadata,
         "preview_images": preview_images,
-        "found_tests": found_tests
+        "found_tests": found_tests,
+        "raw_text": full_text,
+        "warnings": warnings
     }
 
 
-def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[str, Any]:
+def _norm_patient_name(name: str) -> str:
+    return re.sub(r'[^a-z0-9]', '', (name or "").lower())
+
+
+def process_multiple_documents(file_paths: List[str], uploads_dir: str, preview_url_prefix: str = "/uploads") -> Dict[str, Any]:
     """
     Process one or multiple uploaded files (PDFs and/or Images).
-    Merges preview images, patient metadata, and test parameters seamlessly.
+    Validates that files contain laboratory results and belong to the same patient.
     """
     merged_metadata: Dict[str, Any] = {
         "patient_name": "",
@@ -967,35 +1021,62 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
         "source_codes": [],
         "referred_by": "",
         "collection_date": "",
+        "collection_hour": None,
         "report_date": "",
         "dob": "",
         "address": "",
         "pincode": "",
         "phone": "",
         "test_type": "",
-        "lab_code": ""
+        "lab_code": "",
+        "source_lab": "",
+        "pathologists": [],
+        "clinical_notes": ""
     }
     all_previews: List[str] = []
     all_found_tests: Dict[str, Dict[str, Any]] = {}
+    all_warnings: List[str] = []
+    combined_raw_text = ""
 
     for file_path in file_paths:
-        res = process_single_file(file_path, uploads_dir)
+        res = process_single_file(file_path, uploads_dir, preview_url_prefix=preview_url_prefix)
         all_previews.extend(res["preview_images"])
+        all_warnings.extend(res.get("warnings", []))
+        combined_raw_text += "\n" + res.get("raw_text", "")
+
+        cur_meta = res["metadata"]
+
+        # Cross-patient identity guard (AUD-05): reject merging conflicting patient reports
+        if merged_metadata.get("patient_name") and cur_meta.get("patient_name"):
+            if _norm_patient_name(merged_metadata["patient_name"]) != _norm_patient_name(cur_meta["patient_name"]):
+                raise ValueError(
+                    f"Patient mismatch detected: '{merged_metadata['patient_name']}' vs '{cur_meta['patient_name']}'. "
+                    "Please upload reports for one patient at a time."
+                )
+        if merged_metadata.get("gender") and cur_meta.get("gender"):
+            if merged_metadata["gender"].upper() != cur_meta["gender"].upper():
+                raise ValueError(
+                    f"Patient gender mismatch detected across uploaded files ({merged_metadata['gender']} vs {cur_meta['gender']}). "
+                    "Please upload reports for one patient at a time."
+                )
+        if merged_metadata.get("phone") and cur_meta.get("phone"):
+            if re.sub(r'\D', '', merged_metadata["phone"])[-10:] != re.sub(r'\D', '', cur_meta["phone"])[-10:]:
+                raise ValueError(
+                    "Patient phone mismatch detected across uploaded files. "
+                    "Please upload reports for one patient at a time."
+                )
 
         # Merge metadata
-        for k, v in res["metadata"].items():
-            if v:
-                if k == "barcodes":
-                    merged_metadata["barcodes"] = list(dict.fromkeys(merged_metadata.get("barcodes", []) + v))
-                elif k == "source_codes":
-                    merged_metadata["source_codes"] = list(dict.fromkeys(merged_metadata.get("source_codes", []) + v))
+        for k, v in cur_meta.items():
+            if v is not None and v != "" and v != []:
+                if k in ("barcodes", "source_codes", "pathologists"):
+                    merged_metadata[k] = list(dict.fromkeys(merged_metadata.get(k, []) + v))
                 elif k == "lab_code":
-                    # Update lab_code if current is empty or if this is a fuller code (with /)
                     if "/" in str(v) or not merged_metadata.get("lab_code"):
                         merged_metadata["lab_code"] = v
                 elif k == "gender":
-                    if v and (not merged_metadata.get("gender") or v.upper() == "MALE"):
-                        merged_metadata["gender"] = v.upper()
+                    if not merged_metadata.get("gender"):
+                        merged_metadata["gender"] = str(v).upper()
                 elif not merged_metadata.get(k):
                     merged_metadata[k] = v
 
@@ -1010,20 +1091,34 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
 
         all_found_tests.update(res["found_tests"])
 
+    # Reject non-laboratory documents (AUD-11)
+    has_lab_keywords = bool(re.search(
+        r'\b(?:bio\.?\s*ref|reference\s+(?:range|interval)|observed\s+value|units|hemoglobin|thyroid|pathology|laboratory\s+report|specimen|mg/dl|g/dl|pg/ml|ng/ml|iu/ml|nmol/l)\b',
+        combined_raw_text, re.I
+    ))
+    if len(all_found_tests) == 0:
+        msg = "No laboratory test parameters could be extracted from the uploaded document."
+        if all_warnings:
+            msg += " " + " ".join(all_warnings)
+        raise ValueError(msg)
+    if len(all_found_tests) < 2 and not has_lab_keywords:
+        raise ValueError("The uploaded file does not appear to be a valid laboratory blood test report.")
+
     test_pkg_u = (merged_metadata.get("test_type") or "").upper()
     if not merged_metadata.get("gender"):
-        if any(w in test_pkg_u for w in ["MEN", "MENS", "MALE"]):
+        if re.search(r'\b(MEN|MENS|MALE|MALES)\b', test_pkg_u):
             merged_metadata["gender"] = "MALE"
-        else:
+        elif re.search(r'\b(WOMEN|WOMENS|FEMALE|FEMALES)\b', test_pkg_u):
             merged_metadata["gender"] = "FEMALE"
 
-    gender = merged_metadata.get("gender") or "FEMALE"
+    gender = merged_metadata.get("gender") or ""
+    collection_hour = merged_metadata.get("collection_hour")
 
     # Format into canonical list of tests
     final_test_rows: List[Dict[str, Any]] = []
     for entry in BLOOD_TESTS_REGISTRY:
         test_name = entry["name"]
-        ref_range, min_val, max_val = get_gender_specific_range(entry, gender)
+        ref_range, min_val, max_val = get_gender_specific_range(entry, gender or "FEMALE")
         is_phase_dependent = entry.get("is_phase_dependent", False)
 
         if test_name in all_found_tests:
@@ -1047,17 +1142,18 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
             min_val = None
             max_val = None
             bounds_target = m_range.group(1).strip() if is_compound_ref else ref_range
-            m_bounds = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', bounds_target)
-            if m_bounds:
-                min_val = float(m_bounds.group(1))
-                max_val = float(m_bounds.group(2))
-            else:
-                m_lt = re.search(r'<[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
-                if m_lt:
-                    max_val = float(m_lt.group(1))
-                m_gt = re.search(r'>[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
-                if m_gt:
-                    min_val = float(m_gt.group(1))
+            if not is_compound_ref:
+                m_bounds = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*-\s*([0-9]+(?:\.[0-9]+)?)', bounds_target)
+                if m_bounds:
+                    min_val = float(m_bounds.group(1))
+                    max_val = float(m_bounds.group(2))
+                else:
+                    m_lt = re.search(r'<[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
+                    if m_lt:
+                        max_val = float(m_lt.group(1))
+                    m_gt = re.search(r'>[=\s]*([0-9]+(?:\.[0-9]+)?)', bounds_target)
+                    if m_gt:
+                        min_val = float(m_gt.group(1))
 
         # If test is ANA, normalize to CMIA AU/mL only when not an ELISA OD Ratio assay
         method_str = str(found_info.get("method") or entry.get("method", "Automated"))
@@ -1073,9 +1169,9 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
                 max_val = 20.0
                 flag = "NORMAL" if v_num <= 20.0 else "HIGH"
             else:
-                flag = determine_flag_gender(val, min_val, max_val, is_phase_dependent, ref_range_str=ref_range)
+                flag = determine_flag_gender(val, min_val, max_val, is_phase_dependent, ref_range_str=ref_range, collection_hour=collection_hour)
         else:
-            flag = determine_flag_gender(val, min_val, max_val, is_phase_dependent, ref_range_str=ref_range)
+            flag = determine_flag_gender(val, min_val, max_val, is_phase_dependent, ref_range_str=ref_range, collection_hour=collection_hour)
 
         final_test_rows.append({
             "sr_no": len(final_test_rows) + 1,
@@ -1092,7 +1188,7 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
             "method": found_info.get("method") or entry.get("method", "Automated")
         })
 
-    flagged_tests = [t for t in final_test_rows if t.get("flag") in ["HIGH", "LOW"]]
+    flagged_tests = [t for t in final_test_rows if t.get("flag") in ["HIGH", "LOW", "ABNORMAL"]]
 
     return {
         "status": "success",
@@ -1101,10 +1197,11 @@ def process_multiple_documents(file_paths: List[str], uploads_dir: str) -> Dict[
         "metadata": merged_metadata,
         "tests": final_test_rows,
         "flagged_tests": flagged_tests,
-        "flagged_count": len(flagged_tests)
+        "flagged_count": len(flagged_tests),
+        "warnings": all_warnings
     }
 
 
-def process_document(file_path: str, uploads_dir: str) -> Dict[str, Any]:
+def process_document(file_path: str, uploads_dir: str, preview_url_prefix: str = "/uploads") -> Dict[str, Any]:
     """Compatibility wrapper for single file processing."""
-    return process_multiple_documents([file_path], uploads_dir)
+    return process_multiple_documents([file_path], uploads_dir, preview_url_prefix=preview_url_prefix)

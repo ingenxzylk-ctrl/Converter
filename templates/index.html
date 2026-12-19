@@ -283,7 +283,7 @@
                             <span 
                               :class="{
                                 'bg-emerald-100 text-emerald-800': test.flag === 'NORMAL',
-                                'bg-red-100 text-red-800 font-bold': test.flag === 'HIGH',
+                                'bg-red-100 text-red-800 font-bold': test.flag === 'HIGH' || test.flag === 'ABNORMAL',
                                 'bg-blue-100 text-blue-800 font-bold': test.flag === 'LOW'
                               }"
                               class="px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider inline-block"

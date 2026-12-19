@@ -324,22 +324,22 @@ def _setup_document_footer(section, report_date: str, phone: str):
     pBdr.append(top)
     p1._p.get_or_add_pPr().append(pBdr)
 
-    # Line 1: Accreditation
-    r1 = p1.add_run("All tests are performed at an NABL-accredited, ISO 9001-certified and CAP-accredited medical laboratory.")
+    # Line 1: Source Attribution
+    r1 = p1.add_run("Reformatted summary prepared from the original source laboratory report.")
     r1.font.name = "Segoe UI"
     r1.font.size = Pt(6.8)
     r1.bold = True
     r1.font.color.rgb = TEAL_ACCRED
 
-    # Line 2: Pathologist Verified
+    # Line 2: Original report notice
     p2 = footer.add_paragraph()
     p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p2.paragraph_format.space_before = Pt(0)
     p2.paragraph_format.space_after = Pt(2)
     p2.paragraph_format.line_spacing = 1.0
-    r2 = p2.add_run("The result are reviewed and Verified by an MD pathologist.")
+    r2 = p2.add_run("Refer to the original signed report for official accreditation, pathologist signatures, and QR verification.")
     r2.font.name = "Segoe UI"
-    r2.font.size = Pt(7.2)
+    r2.font.size = Pt(7.0)
     r2.bold = True
     r2.font.color.rgb = TEAL_ACCRED
 
@@ -415,25 +415,32 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     tests = patient_data.get("tests", [])
     is_male = is_male_patient(metadata)
     from blood_tests_db import ensure_test_flag
-    gender = metadata.get("gender", "MALE" if is_male else "FEMALE")
+    gender = metadata.get("gender", "MALE" if is_male else ("FEMALE" if metadata.get("gender") else ""))
+    coll_hour = metadata.get("collection_hour")
     for t in tests:
-        ensure_test_flag(t, gender=gender)
-    flagged_tests = [t for t in tests if str(t.get("flag", "")).upper() in ["HIGH", "LOW"]]
+        ensure_test_flag(t, gender=gender, collection_hour=coll_hour)
+    flagged_tests = [t for t in tests if str(t.get("flag", "")).upper() in ["HIGH", "LOW", "ABNORMAL"]]
     tmap = {t["parameter"]: t for t in tests}
 
-    patient_name = (metadata.get("patient_name") or "KANAGAVALLI K").strip()
-    lab_code = metadata.get("lab_code") or metadata.get("sample_id") or "1509074825/FE254"
-    report_date = metadata.get("report_date") or metadata.get("collection_date") or "15 Sep 2026"
-    phone = metadata.get("phone") or "+91 98943 77521"
+    patient_name = (metadata.get("patient_name") or "").strip() or "Not Provided"
+    lab_code = metadata.get("lab_code") or metadata.get("sample_id") or "—"
+    report_date = metadata.get("report_date") or metadata.get("collection_date") or "—"
+    phone = metadata.get("phone") or "—"
+    source_lab = metadata.get("source_lab") or "Third-Party Lab Report"
 
-    is_male = is_male_patient(metadata)
-    test_pkg = get_clean_test_title(metadata.get("test_type"), is_male)
+    test_pkg = (metadata.get("test_type") or "").strip()
+    if test_pkg:
+        test_pkg = get_clean_test_title(test_pkg, is_male)
+    else:
+        test_pkg = "—"
     spec_val = metadata.get("specimen") or "Blood Test"
     specimen = "Blood Test" if ("Serum; whole blood" in spec_val or not spec_val) else spec_val
-    coll_date = metadata.get("collection_date") or "15 Sep 2026"
-    age_val = metadata.get("age_gender") or "21"
-    pincode = metadata.get("pincode") or "627007"
-    addr = metadata.get("address") or "INGENX LABS Pvt Ltd., P18, Shifa Golden City, Tirunelveli. - 627007"
+    coll_date = metadata.get("collection_date") or "—"
+    age_val = metadata.get("age_gender") or "—"
+    if metadata.get("gender"):
+        age_val = f"{age_val} / {metadata.get('gender')}" if age_val != "—" else metadata.get("gender")
+    pincode = metadata.get("pincode") or "—"
+    addr = metadata.get("address") or "—"
 
     doc = Document()
 
@@ -506,12 +513,12 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
 
     _fill_card_row(0, "PATIENT NAME", patient_name.upper(), "TEST PACKAGE", test_pkg)
     _fill_card_row(1, "SAMPLE DATE", coll_date, "REPORT DATE", report_date)
-    _fill_card_row(2, "PHONE NUMBER", phone, "REPORT ID / LAB CODE", lab_code)
-    _fill_card_row(3, "SPECIMEN", specimen, "STATUS", "Final – Verified", v2_color=GREEN_FINAL)
-    _fill_card_row(4, "AGE", age_val, "PINCODE", pincode)
+    _fill_card_row(2, "CONTACT NUMBER", phone, "REPORT ID / LAB CODE", lab_code)
+    _fill_card_row(3, "SPECIMEN", specimen, "DOCUMENT TYPE", "Reformatted Summary", v2_color=GREEN_FINAL)
+    _fill_card_row(4, "AGE / SEX", age_val, "PINCODE", pincode)
 
     # Address row (Row 5)
-    _style_cell(addr_cell, f"ADDRESS:  {addr}", 7.2, DARK_TEXT, bold=True, pad_top=24, pad_bottom=24, pad_left=60, pad_right=60)
+    _style_cell(addr_cell, f"COLLECTION CENTER / ADDRESS:  {addr}", 7.0, DARK_TEXT, bold=True, pad_top=24, pad_bottom=24, pad_left=60, pad_right=60)
     # Spacer cell on row 5
     _style_cell(dt.rows[5].cells[4], "", 1.0, None, pad_top=0, pad_bottom=0, pad_left=0, pad_right=0)
     _set_cell_borders(dt.rows[5].cells[4])
@@ -532,26 +539,30 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # Address row borders
     _set_cell_borders(addr_cell, top=None, bottom=card_border, left=card_border, right=card_border)
 
-    # Populate Photo Cell (Col 5)
-    _set_cell_bg(photo_cell, "087571")
-    _set_cell_margins(photo_cell, top=0, bottom=0, left=0, right=0)
+    # Populate Brand Summary Cell (Col 5) — no stock human portrait masquerading as patient
+    _set_cell_bg(photo_cell, "0D4D44")
+    _set_cell_margins(photo_cell, top=120, bottom=120, left=80, right=80)
     _set_cell_borders(photo_cell, top=card_border, bottom=card_border, left=card_border, right=card_border)
     photo_cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-
-    hero_card_file = "male_hero_card.png" if is_male else "female_hero_card.png"
-    hero_card_path = STATIC_DIR / "images" / hero_card_file
-    if not hero_card_path.exists():
-        hero_card_file = "male_hero.png" if is_male else "female_hero.png"
-        hero_card_path = STATIC_DIR / "images" / hero_card_file
 
     p_photo = photo_cell.paragraphs[0]
     p_photo.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_photo.paragraph_format.space_before = Pt(0)
-    p_photo.paragraph_format.space_after = Pt(0)
-    if hero_card_path.exists():
-        run_img = p_photo.add_run()
-        # Proportions image to cover the full personal details box height
-        run_img.add_picture(str(hero_card_path), width=Cm(4.35), height=Cm(4.65))
+    p_photo.paragraph_format.space_after = Pt(2)
+    r_z = p_photo.add_run("Zylk\n")
+    r_z.font.name = "Segoe UI"
+    r_z.font.size = Pt(16)
+    r_z.bold = True
+    r_z.font.color.rgb = WHITE
+    r_zs = p_photo.add_run("HEALTH SUMMARY\n\n")
+    r_zs.font.name = "Segoe UI"
+    r_zs.font.size = Pt(7.0)
+    r_zs.bold = True
+    r_zs.font.color.rgb = TEAL_LIGHT
+    r_sl = p_photo.add_run(f"Source Lab:\n{source_lab}")
+    r_sl.font.name = "Segoe UI"
+    r_sl.font.size = Pt(6.8)
+    r_sl.font.color.rgb = WHITE
 
     # Apply strict table geometry to dt after merging
     _apply_table_geometry(dt, demog_widths)
@@ -592,46 +603,34 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
         align = WD_ALIGN_PARAGRAPH.CENTER if i in (2, 3) else WD_ALIGN_PARAGRAPH.LEFT
         _style_cell(cell, hdr, 6.8, WHITE, bold=True, bg=TEAL_BANNER, align=align, pad_top=25, pad_bottom=25)
 
-    flagged_display = flagged_tests if (flagged_tests and len(flagged_tests) > 0) else [
-        {"category": "Thyroid", "parameter": "TSH - Ultrasensitive", "value": "21.747", "flag": "High", "unit": "µIU/mL", "ref_range": "0.35 - 4.94"},
-        {"category": "Vitamins", "parameter": "25-OH Vitamin D (Total)", "value": "11.4", "flag": "Low", "unit": "ng/mL", "ref_range": "30 - 100"},
-        {"category": "Iron Deficiency", "parameter": "Iron", "value": "28.2", "flag": "Low", "unit": "µg/dL", "ref_range": "37 - 165"},
-        {"category": "Iron Deficiency", "parameter": "% Transferrin Saturation", "value": "5.88", "flag": "Low", "unit": "%", "ref_range": "13 - 45"},
-        {"category": "Iron Deficiency", "parameter": "Unsat. Iron-Binding Capacity (UIBC)", "value": "451.8", "flag": "High", "unit": "µg/dL", "ref_range": "162 - 368"},
-        {"category": "Infertility", "parameter": "Prolactin (PRL)", "value": "54.8", "flag": "High", "unit": "ng/mL", "ref_range": "4.79 - 23.3"},
-        {"category": "Arthritis", "parameter": "Phosphorous", "value": "10.27", "flag": "High", "unit": "mg/dL", "ref_range": "2.4 - 5.1"},
-        {"category": "Metabolic", "parameter": "Magnesium", "value": "2.61", "flag": "High", "unit": "mg/dL", "ref_range": "1.9 - 2.5"},
-        {"category": "Complete Hemogram", "parameter": "Hemoglobin", "value": "9.7", "flag": "Low", "unit": "g/dL", "ref_range": "12.0 - 15.0"},
-        {"category": "Complete Hemogram", "parameter": "Total RBC", "value": "4.87", "flag": "High", "unit": "X 10^6/µL", "ref_range": "3.8 - 4.8"},
-        {"category": "Complete Hemogram", "parameter": "Mean Corpuscular Volume (MCV)", "value": "79.5", "flag": "Low", "unit": "fL", "ref_range": "83.0 - 101.0"},
-        {"category": "Complete Hemogram", "parameter": "Mean Corpuscular Hemoglobin (MCH)", "value": "19.9", "flag": "Low", "unit": "pg", "ref_range": "27.0 - 32.0"},
-        {"category": "Complete Hemogram", "parameter": "Mean Corp. Hemo. Conc (MCHC)", "value": "25.1", "flag": "Low", "unit": "g/dL", "ref_range": "31.5 - 34.5"},
-        {"category": "Complete Hemogram", "parameter": "Red Cell Distribution Width - SD (RDW-SD)", "value": "60.5", "flag": "High", "unit": "fL", "ref_range": "39.0 - 46.0"},
-        {"category": "Complete Hemogram", "parameter": "Red Cell Distribution Width (RDW - CV)", "value": "21.4", "flag": "High", "unit": "%", "ref_range": "11.6 - 14.0"},
-        {"category": "Differential Leucocyte", "parameter": "Eosinophils", "value": "6.7", "flag": "High", "unit": "%", "ref_range": "1 - 6"},
-        {"category": "Absolute Leucocyte", "parameter": "Eosinophils - Absolute Count", "value": "0.56", "flag": "High", "unit": "X 10³ / µL", "ref_range": "0.02 - 0.5"},
-        {"category": "Platelet Count & Indices", "parameter": "Platelet Distribution Width (PDW)", "value": "9.4", "flag": "Low", "unit": "fL", "ref_range": "9.6 - 15.2"},
-        {"category": "Platelet Count & Indices", "parameter": "Platelet to Large Cell Ratio (PLCR)", "value": "17.9", "flag": "Low", "unit": "%", "ref_range": "19.7 - 42.4"},
-    ]
+    if flagged_tests and len(flagged_tests) > 0:
+        for idx, test in enumerate(flagged_tests):
+            row = t1.add_row()
+            _cant_split(row)
+            bg = BG_ALT_ROW if (idx % 2 == 1) else None
 
-    for idx, test in enumerate(flagged_display):
-        row = t1.add_row()
-        _cant_split(row)
-        bg = BG_ALT_ROW if (idx % 2 == 1) else None
+            area_name = (test.get("category") or "").title()
+            test_name = test.get("parameter") or test.get("name") or test.get("test_name") or ""
+            test_val = str(test.get("value") or "")
+            test_flag = (test.get("flag") or "").title()
+            test_unit = test.get("unit") or ""
+            test_ref = test.get("ref_range") or ""
 
-        area_name = (test.get("category") or "").title()
-        test_name = test.get("parameter") or test.get("name") or test.get("test_name") or ""
-        test_val = str(test.get("value") or "")
-        test_flag = (test.get("flag") or "").title()
-        test_unit = test.get("unit") or ""
-        test_ref = test.get("ref_range") or ""
-
-        _style_cell(row.cells[0], area_name, 6.5, MUTED_TEXT, bold=True, bg=bg, pad_top=14, pad_bottom=14)
-        _style_cell(row.cells[1], test_name, 6.8, DARK_TEXT, bold=True, bg=bg, pad_top=14, pad_bottom=14)
-        _style_cell(row.cells[2], test_val, 7.0, RED_FLAG, bold=True, bg=bg, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=14, pad_bottom=14)
-        _style_cell(row.cells[3], test_flag, 7.0, RED_FLAG, bold=True, bg=bg, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=14, pad_bottom=14)
-        _style_cell(row.cells[4], test_unit, 6.5, BODY_TEXT, bg=bg, pad_top=14, pad_bottom=14)
-        _style_cell(row.cells[5], test_ref, 6.8, BLUE_RANGE, bold=True, bg=bg, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[0], area_name, 6.5, MUTED_TEXT, bold=True, bg=bg, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[1], test_name, 6.8, DARK_TEXT, bold=True, bg=bg, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[2], test_val, 7.0, RED_FLAG, bold=True, bg=bg, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[3], test_flag, 7.0, RED_FLAG, bold=True, bg=bg, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[4], test_unit, 6.5, BODY_TEXT, bg=bg, pad_top=14, pad_bottom=14)
+            _style_cell(row.cells[5], test_ref, 6.8, BLUE_RANGE, bold=True, bg=bg, pad_top=14, pad_bottom=14)
+    else:
+        empty_row = t1.add_row()
+        _cant_split(empty_row)
+        merged_empty = empty_row.cells[0].merge(empty_row.cells[5])
+        _style_cell(
+            merged_empty,
+            "All tested parameters are within the provided laboratory reference intervals.",
+            7.0, GREEN_FINAL, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=24, pad_bottom=24
+        )
 
     # Strictly enforce table geometry on t1 after all rows are appended
     _apply_table_geometry(t1, t1_widths)
@@ -815,15 +814,17 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     r_nl.bold = True
     r_nl.font.color.rgb = DARK_TEXT
 
-    note_text = metadata.get("clinical_notes") or (
-        "Alert!!! Predominantly normocytic normochromic with ovalocytes. Platelets: Appear adequate in smear."
-        if is_male else
-        "Alert!!! RBCs: Marked anisocytosis, moderate poikilocytosis. Predominantly normocytic normochromic with microcytes & ovalocytes. Platelets: Appear adequate in smear."
-    )
-    r_nt = p_note.add_run(note_text)
-    r_nt.font.name = "Segoe UI"
-    r_nt.font.size = Pt(6.8)
-    r_nt.font.color.rgb = BODY_TEXT
+    note_text = (metadata.get("clinical_notes") or "").strip()
+    if note_text:
+        r_nt = p_note.add_run(note_text)
+        r_nt.font.name = "Segoe UI"
+        r_nt.font.size = Pt(6.8)
+        r_nt.font.color.rgb = BODY_TEXT
+    else:
+        r_nt = p_note.add_run("No peripheral smear remarks extracted from the source report.")
+        r_nt.font.name = "Segoe UI"
+        r_nt.font.size = Pt(6.8)
+        r_nt.font.color.rgb = MUTED_TEXT
 
     _apply_table_geometry(notes_tbl, [18.6])
 
@@ -879,10 +880,10 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
         bg = BG_ALT_ROW if (idx % 2 == 0) else None
 
         flag = str(test.get("flag", "")).upper()
-        if flag not in ("HIGH", "LOW") and test.get("value") and str(test.get("value")).strip() not in ("—", "-", "", "None"):
+        if flag not in ("HIGH", "LOW", "ABNORMAL") and test.get("value") and str(test.get("value")).strip() not in ("—", "-", "", "None"):
             from blood_tests_db import determine_flag_gender
-            flag = determine_flag_gender(test.get("value"), ref_range_str=test.get("ref_range"))
-        is_abnormal = flag in ("HIGH", "LOW")
+            flag = determine_flag_gender(test.get("value"), ref_range_str=test.get("ref_range"), collection_hour=coll_hour)
+        is_abnormal = flag in ("HIGH", "LOW", "ABNORMAL")
         val_color = RED_FLAG if is_abnormal else DARK_TEXT
 
         _style_cell(row.cells[0], str(idx), 6.2, MUTED_TEXT, bg=bg, align=WD_ALIGN_PARAGRAPH.CENTER, pad_top=11, pad_bottom=11)
