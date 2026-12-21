@@ -517,7 +517,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     _fill_card_row(0, "PATIENT NAME", patient_name.upper(), "TEST PACKAGE", test_pkg)
     _fill_card_row(1, "SAMPLE DATE", coll_date, "REPORT DATE", report_date)
     _fill_card_row(2, "CONTACT NUMBER", phone, "REPORT ID / LAB CODE", lab_code)
-    _fill_card_row(3, "SPECIMEN", specimen, "DOCUMENT TYPE", "Reformatted Summary", v2_color=GREEN_FINAL)
+    _fill_card_row(3, "SPECIMEN", specimen, "", "")
     _fill_card_row(4, "AGE / SEX", age_val, "PINCODE", pincode)
 
     # Address row (Row 5)
