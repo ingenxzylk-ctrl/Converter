@@ -240,8 +240,14 @@ async def upload_documents(files: List[UploadFile] = File(...)):
 async def get_sample():
     """
     Return parsed data from the pre-generated sample third-party lab report.
-    Allows instant zero-effort testing with real 53-analyte Thyrocare report.
+    Uses an isolated session directory so preview images resolve via /api/preview-image/.
     """
+    _cleanup_old_sessions(UPLOADS_DIR)
+    session_id = uuid.uuid4().hex
+    session_dir = UPLOADS_DIR / session_id
+    session_dir.mkdir(parents=True, exist_ok=True)
+    preview_prefix = f"/api/preview-image/{session_id}"
+
     thyrocare_pdf = SAMPLE_DATA_DIR / "thyrocare_third_party_report.pdf"
     if thyrocare_pdf.exists():
         target_path = thyrocare_pdf
@@ -252,10 +258,12 @@ async def get_sample():
             generate_sample_pdf(str(target_path))
 
     try:
-        result = process_document(str(target_path), str(UPLOADS_DIR))
+        result = await asyncio.to_thread(process_document, str(target_path), str(session_dir), preview_prefix)
         return JSONResponse(content=result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Sample error: {str(e)}")
+        shutil.rmtree(session_dir, ignore_errors=True)
+        logger.error(f"Sample error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to load sample report.")
 
 
 @app.post("/preview", response_class=HTMLResponse)

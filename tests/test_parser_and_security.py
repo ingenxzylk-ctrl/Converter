@@ -99,6 +99,16 @@ def test_api_upload_security_and_validation():
         r_j = client.post(ep, content="{bad", headers={"Content-Type": "application/json"})
         assert r_j.status_code == 400
 
+    # Sample endpoint uses /api/preview-image/{session_id}/... and serves reachable PNGs
+    r_samp = client.get("/api/sample")
+    assert r_samp.status_code == 200
+    samp_data = r_samp.json()
+    assert samp_data["preview_images"]
+    assert samp_data["preview_images"][0].startswith("/api/preview-image/")
+    r_img = client.get(samp_data["preview_images"][0])
+    assert r_img.status_code == 200
+    assert r_img.headers.get("X-Content-Type-Options") == "nosniff"
+
     # Non-lab PDF -> 422
     td = tempfile.mkdtemp()
     try:
