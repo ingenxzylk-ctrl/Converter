@@ -658,7 +658,27 @@
           this.extractionMode = data.extraction_mode || 'Local PDF Parser';
           this.previewImages = data.preview_images || [];
           this.currentPage = 0;
-          this.metadata = Object.assign(this.metadata, data.metadata || {});
+          this.metadata = Object.assign({
+            patient_name: '',
+            age_gender: '',
+            gender: '',
+            sample_id: '',
+            barcodes: [],
+            source_codes: [],
+            referred_by: '',
+            collection_date: '',
+            collection_hour: null,
+            report_date: '',
+            specimen: 'Blood Test',
+            pincode: '',
+            address: '',
+            phone: '',
+            test_type: '',
+            lab_code: '',
+            source_lab: '',
+            pathologists: [],
+            clinical_notes: ''
+          }, data.metadata || {});
 
           // Standardize specimen to Blood Test
           if (!this.metadata.specimen || this.metadata.specimen.includes('Serum; whole blood')) {
@@ -684,8 +704,9 @@
 
           this.tests = data.tests || [];
           this.tests.forEach(t => this.updateFlag(t));
+          const warnMsg = (data.warnings && data.warnings.length > 0) ? ` Note: ${data.warnings.join(' ')}` : '';
           this.statusText = 'Ready';
-          this.statusDetail = `Successfully parsed ${this.tests.length} blood test parameters. Review and modify as needed.`;
+          this.statusDetail = `Successfully parsed ${this.tests.length} blood test parameters. Review and modify as needed.${warnMsg}`;
           this.$nextTick(() => lucide.createIcons());
         },
 
