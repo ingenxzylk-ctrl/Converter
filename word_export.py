@@ -542,30 +542,26 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # Address row borders
     _set_cell_borders(addr_cell, top=None, bottom=card_border, left=card_border, right=card_border)
 
-    # Populate Brand Summary Cell (Col 5) — no stock human portrait masquerading as patient
-    _set_cell_bg(photo_cell, "0D4D44")
-    _set_cell_margins(photo_cell, top=120, bottom=120, left=80, right=80)
+    # Populate Photo Cell (Col 5)
+    _set_cell_bg(photo_cell, "087571")
+    _set_cell_margins(photo_cell, top=0, bottom=0, left=0, right=0)
     _set_cell_borders(photo_cell, top=card_border, bottom=card_border, left=card_border, right=card_border)
     photo_cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+
+    hero_card_file = "male_hero_card.png" if is_male else "female_hero_card.png"
+    hero_card_path = STATIC_DIR / "images" / hero_card_file
+    if not hero_card_path.exists():
+        hero_card_file = "male_hero.png" if is_male else "female_hero.png"
+        hero_card_path = STATIC_DIR / "images" / hero_card_file
 
     p_photo = photo_cell.paragraphs[0]
     p_photo.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_photo.paragraph_format.space_before = Pt(0)
-    p_photo.paragraph_format.space_after = Pt(2)
-    r_z = p_photo.add_run("Zylk\n")
-    r_z.font.name = "Segoe UI"
-    r_z.font.size = Pt(16)
-    r_z.bold = True
-    r_z.font.color.rgb = WHITE
-    r_zs = p_photo.add_run("HEALTH SUMMARY\n\n")
-    r_zs.font.name = "Segoe UI"
-    r_zs.font.size = Pt(7.0)
-    r_zs.bold = True
-    r_zs.font.color.rgb = TEAL_LIGHT
-    r_sl = p_photo.add_run(f"Source Lab:\n{source_lab}")
-    r_sl.font.name = "Segoe UI"
-    r_sl.font.size = Pt(6.8)
-    r_sl.font.color.rgb = WHITE
+    p_photo.paragraph_format.space_after = Pt(0)
+    if hero_card_path.exists():
+        run_img = p_photo.add_run()
+        # Proportions image to cover the full personal details box height
+        run_img.add_picture(str(hero_card_path), width=Cm(4.35), height=Cm(4.65))
 
     # Apply strict table geometry to dt after merging
     _apply_table_geometry(dt, demog_widths)

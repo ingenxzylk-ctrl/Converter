@@ -622,17 +622,16 @@
         </div>
       </div>
 
-      <div class="cover-hero-wrap" style="padding: 12px; flex-direction: column; text-align: center; color: #ffffff;">
-        <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">{{ clinic.name or 'Zylk Health' }}</div>
-        <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #99f6e4; margin-bottom: 8px;">Health Summary</div>
-        <div style="border-top: 1px solid rgba(153,246,228,0.35); width: 70%; margin: 4px auto 8px auto;"></div>
-        <div style="font-size: 7.5px; line-height: 1.35; color: #e2e8f0;">
-          {% if metadata.source_lab %}
-            Source Lab:<br><strong style="color: #ffffff;">{{ metadata.source_lab }}</strong>
-          {% else %}
-            Source:<br><strong style="color: #ffffff;">Third-Party Lab Report</strong>
-          {% endif %}
-        </div>
+      <div class="cover-hero-wrap">
+        {% set _test_up = (metadata.test_type or '') | upper %}
+        {% set _ag_up = (metadata.age_gender or '') | upper %}
+        {% set _is_female = (metadata.gender == 'FEMALE') or ('WOMEN' in _test_up) or ('FEMALE' in _test_up) or ('/F' in _ag_up) or ('FEMALE' in _ag_up) %}
+        {% set _is_male = not _is_female and ((metadata.gender == 'MALE') or ('MENS' in _test_up) or ('MALE' in _test_up) or ('/M' in _ag_up) or (' M' in _ag_up)) %}
+        {% if _is_male %}
+          <img src="/static/images/male_hero.png" alt="Health Summary Illustration" class="cover-hero-img">
+        {% else %}
+          <img src="/static/images/female_hero.png" alt="Health Summary Illustration" class="cover-hero-img">
+        {% endif %}
       </div>
     </div>
 
