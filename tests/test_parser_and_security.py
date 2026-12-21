@@ -48,6 +48,26 @@ def test_dht_age_and_gender_brackets():
     assert lab_parser._extract_ref_from_block(dht_block, gender="FEMALE", age=65) == "0 - 431"
 
 
+def test_testosterone_adult_vs_pediatric_brackets():
+    t_block = [
+        "Bio. Ref. Interval. :-",
+        "Adult Male",
+        "21 - 49 Yrs : 164.94 - 753.38 || 50 - 89 Yrs : 86.49 - 788.22",
+        "Adult Female",
+        "Pre-Menopause : 12.09 - 59.46 || Post-Menopause: < 7.00 - 48.93",
+        "Boys",
+        "2-10 Years : < 7.00 - 25.91",
+        "16-21 Years : 118.22 - 948.56",
+        "Girls",
+        "16-21 Years : 17.55 - 50.41",
+    ]
+    assert lab_parser._extract_ref_from_block(t_block, gender="FEMALE", age=26) == "12.09 - 59.46"
+    assert lab_parser._extract_ref_from_block(t_block, gender="FEMALE", age=55) == "< 7.00 - 48.93"
+    assert lab_parser._extract_ref_from_block(t_block, gender="MALE", age=30) == "164.94 - 753.38"
+    assert lab_parser._extract_ref_from_block(t_block, gender="MALE", age=18) == "118.22 - 948.56"
+    assert lab_parser._extract_ref_from_block(t_block, gender="FEMALE", age=18) == "17.55 - 50.41"
+
+
 def test_cross_patient_merge_rejected():
     td = tempfile.mkdtemp()
     try:

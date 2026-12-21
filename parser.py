@@ -342,7 +342,7 @@ def _pick_age_or_range(section_text: str, age: Optional[int] = None) -> str:
     if not section_text:
         return ""
     age_brackets = re.findall(
-        r'\(?\s*(\d+)\s*-\s*(\d+)\s*(?:yrs?|years?)\s*\)?\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+        r'\(?\s*(\d+)\s*-\s*(\d+)\s*(?:yrs?|years?)\s*\)?\s*[:\-]?\s*(?:<[=\s]*)?([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
         section_text, re.I
     )
     if age_brackets:
@@ -351,6 +351,22 @@ def _pick_age_or_range(section_text: str, age: Optional[int] = None) -> str:
             if int(lo_s) <= target_age <= int(hi_s):
                 return rng.strip()
         return age_brackets[-1][2].strip()
+
+    # Menopausal status brackets (e.g. Testosterone Adult Female)
+    if re.search(r'Pre[\-\s]*Menopause', section_text, re.I):
+        if age is not None and age >= 50:
+            m_post = re.search(
+                r'Post[\-\s]*Menopause\s*[:\-]+\s*((?:<[=\s]*)?[0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+                section_text, re.I
+            )
+            if m_post:
+                return m_post.group(1).strip()
+        m_pre = re.search(
+            r'Pre[\-\s]*Menopause\s*[:\-]+\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
+            section_text, re.I
+        )
+        if m_pre:
+            return m_pre.group(1).strip()
 
     m_nonpreg = re.search(
         r'Non[\-\s]*Pregnant\s*[:\-]+\s*([0-9]+(?:\.[0-9]+)?\s*-\s*[0-9]+(?:\.[0-9]+)?)',
@@ -414,7 +430,26 @@ def _extract_ref_from_block(block_lines: List[str], gender: str = "FEMALE", age:
         if neg_m:
             return re.sub(r'\s+', ' ', neg_m.group(1)).strip()
 
-    # 4. Gender-specific sections (Male/Men/Males vs Female/Women/Females)
+    # 4. Pediatric vs Adult sub-sections (e.g. Testosterone: Adult Male / Adult Female / Boys / Girls)
+    m_boys = re.search(r'\bBoys\b', block_text, re.I)
+    m_girls = re.search(r'\bGirls\b', block_text, re.I)
+    if m_boys or m_girls:
+        if age is not None and age <= 21:
+            if is_male and m_boys:
+                end_pos = m_girls.start() if (m_girls and m_girls.start() > m_boys.start()) else len(block_text)
+                picked = _pick_age_or_range(block_text[m_boys.start():end_pos], age)
+                if picked:
+                    return picked
+            elif not is_male and m_girls:
+                end_pos = m_boys.start() if (m_boys and m_boys.start() > m_girls.start()) else len(block_text)
+                picked = _pick_age_or_range(block_text[m_girls.start():end_pos], age)
+                if picked:
+                    return picked
+        # Truncate before Boys/Girls so Adult Male / Adult Female never bleed into pediatric ranges
+        ped_start = min(p for p in [m_boys.start() if m_boys else None, m_girls.start() if m_girls else None] if p is not None)
+        block_text = block_text[:ped_start].strip()
+
+    # 5. Gender-specific sections (Male/Men/Males vs Female/Women/Females)
     m_male_hdr = re.search(r'\b(?:Males?|Men)\b', block_text, re.I)
     m_fem_hdr = re.search(r'\b(?:Females?|Women)\b', block_text, re.I)
     if m_male_hdr and m_fem_hdr:
