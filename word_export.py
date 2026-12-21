@@ -491,17 +491,14 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     # ── Unified 6-Column Demographics + Photo Table ───────────────────────────
     # Columns: Label1 (2.6cm), Val1 (4.3cm), Label2 (2.6cm), Val2 (4.4cm), Spacer (0.3cm), Photo (4.4cm) = 18.6cm
     demog_widths = [2.6, 4.3, 2.6, 4.4, 0.3, 4.4]
-    dt = doc.add_table(rows=6, cols=6)
+    dt = doc.add_table(rows=5, cols=6)
     dt.alignment = WD_TABLE_ALIGNMENT.CENTER
     dt.autofit = False
 
-    # 1. Merge Col 5 across rows 0-5 for the photo card
+    # 1. Merge Col 5 across rows 0-4 for the photo card
     photo_cell = dt.cell(0, 5)
-    for r in range(1, 6):
+    for r in range(1, 5):
         photo_cell = photo_cell.merge(dt.cell(r, 5))
-
-    # 2. Merge Row 5 cols 0-3 for Address
-    addr_cell = dt.cell(5, 0).merge(dt.cell(5, 3))
 
     # Helper for filling demographic card rows
     def _fill_card_row(row_idx, l1, v1, l2, v2, v1_color=DARK_TEXT, v2_color=DARK_TEXT):
@@ -517,14 +514,8 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     _fill_card_row(0, "PATIENT NAME", patient_name.upper(), "TEST PACKAGE", test_pkg)
     _fill_card_row(1, "SAMPLE DATE", coll_date, "REPORT DATE", report_date)
     _fill_card_row(2, "CONTACT NUMBER", phone, "REPORT ID / LAB CODE", lab_code)
-    _fill_card_row(3, "SPECIMEN", specimen, "", "")
-    _fill_card_row(4, "AGE / SEX", age_val, "PINCODE", pincode)
-
-    # Address row (Row 5)
-    _style_cell(addr_cell, f"COLLECTION CENTER / ADDRESS:  {addr}", 7.0, DARK_TEXT, bold=True, pad_top=24, pad_bottom=24, pad_left=60, pad_right=60)
-    # Spacer cell on row 5
-    _style_cell(dt.rows[5].cells[4], "", 1.0, None, pad_top=0, pad_bottom=0, pad_left=0, pad_right=0)
-    _set_cell_borders(dt.rows[5].cells[4])
+    _fill_card_row(3, "SPECIMEN", specimen, "PINCODE", pincode)
+    _fill_card_row(4, "AGE / SEX", age_val, "ADDRESS / COLLECTION CENTER", addr)
 
     # Apply Card Borders to demographics cells (cols 0-3)
     card_border = {"val": "single", "sz": 12, "color": "006666"}
@@ -535,12 +526,10 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
         for c_idx in range(4):
             c = row.cells[c_idx]
             top_b = card_border if r_idx == 0 else None
+            bottom_b = card_border if r_idx == 4 else div_border
             left_b = card_border if c_idx == 0 else None
             right_b = card_border if c_idx == 3 else None
-            _set_cell_borders(c, top=top_b, bottom=div_border, left=left_b, right=right_b)
-
-    # Address row borders
-    _set_cell_borders(addr_cell, top=None, bottom=card_border, left=card_border, right=card_border)
+            _set_cell_borders(c, top=top_b, bottom=bottom_b, left=left_b, right=right_b)
 
     # Populate Photo Cell (Col 5)
     _set_cell_bg(photo_cell, "087571")
@@ -561,7 +550,7 @@ def generate_word_report_bytes(patient_data: dict) -> bytes:
     if hero_card_path.exists():
         run_img = p_photo.add_run()
         # Proportions image to cover the full personal details box height
-        run_img.add_picture(str(hero_card_path), width=Cm(4.35), height=Cm(4.65))
+        run_img.add_picture(str(hero_card_path), width=Cm(4.35), height=Cm(4.0))
 
     # Apply strict table geometry to dt after merging
     _apply_table_geometry(dt, demog_widths)

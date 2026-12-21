@@ -307,8 +307,9 @@
     }
     .card-row {
       display: flex;
+      gap: 12px;
       border-bottom: 1px solid #e5e7eb;
-      padding: 3.5px 12px;
+      padding: 4px 12px;
     }
     .card-row:last-child {
       border-bottom: none;
@@ -597,14 +598,6 @@
             <span class="card-label">SPECIMEN</span>
             <span class="card-val">{{ metadata.specimen if (metadata.specimen and 'Serum; whole blood' not in metadata.specimen) else 'Blood Test' }}</span>
           </div>
-          <div class="card-col"></div>
-        </div>
-
-        <div class="card-row">
-          <div class="card-col">
-            <span class="card-label">AGE / SEX</span>
-            <span class="card-val">{{ metadata.age_gender or '—' }}{% if metadata.gender %} / {{ metadata.gender }}{% endif %}</span>
-          </div>
           <div class="card-col">
             <span class="card-label">PINCODE</span>
             <span class="card-val">{{ metadata.pincode or '—' }}</span>
@@ -612,7 +605,11 @@
         </div>
 
         <div class="card-row card-row-last">
-          <div class="card-col" style="flex: 1;">
+          <div class="card-col">
+            <span class="card-label">AGE / SEX</span>
+            <span class="card-val">{{ metadata.age_gender or '—' }}{% if metadata.gender %} / {{ metadata.gender }}{% endif %}</span>
+          </div>
+          <div class="card-col">
             <span class="card-label">ADDRESS / COLLECTION CENTER</span>
             <span class="card-val">{{ metadata.address or '—' }}</span>
           </div>
